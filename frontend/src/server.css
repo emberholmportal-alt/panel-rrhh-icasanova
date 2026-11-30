@@ -359,3 +359,13 @@ body.no-cargas #an-drop,body.no-cargas #drop,body.no-cargas #dropVac,body.no-car
   body.vc-printing .vc-av{display:none}
   @page{size:A4 landscape;margin:10mm}
 }
+.vc-modo{display:inline-flex;border:1px solid var(--stroke2);border-radius:999px;overflow:hidden;margin-right:8px}
+.vc-modo button{background:transparent;border:0;color:var(--text2);font:600 12.5px inherit;padding:6px 14px;cursor:pointer}
+.vc-modo button.on{background:#0ea5e9;color:#fff}
+.vc-nav select{width:auto}
+.vc-mt{display:flex;align-items:baseline;gap:12px;margin:20px 0 8px;padding:8px 14px;border-radius:10px;background:linear-gradient(90deg,rgba(14,165,233,.22),transparent);border-left:4px solid #0ea5e9;font-size:16px;font-weight:800;letter-spacing:.02em;text-transform:uppercase}
+.vc-mt span{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text3)}
+.vc-mt:first-of-type{margin-top:6px}
+@media print{ body.vc-printing .vc-mt{break-before:page;color:#111!important;background:#e0f2fe!important} body.vc-printing .vc-mt:first-of-type{break-before:auto} body.vc-printing .vc-modo,body.vc-printing #vc-anio{display:none} }
+.vc-mesb{text-align:center;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#e0f2fe;background:linear-gradient(90deg,rgba(14,165,233,.35),rgba(14,165,233,.18));border:1px solid rgba(14,165,233,.55);border-radius:6px 6px 0 0;margin:0 1px;padding:5px 0}
+@media print{ body.vc-printing .vc-mesb{background:#bae6fd!important;color:#0c4a6e!important} }
