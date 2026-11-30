@@ -75,7 +75,7 @@ function renderVacCal(){
         <select id="vc-tur">${opt('','Todos los turnos',VC.turno)}${turs.map(s=>opt(s,s,VC.turno)).join('')}</select>
         <input type="text" id="vc-q" placeholder="Apellido o legajo" value="${esc(VC.q)}">
         <label class="chk"><input type="checkbox" id="vc-solo"${VC.solo?' checked':''}> Solo con vacaciones${VC.modo==='anio'?' en el año':' en el mes'}</label>
-        <button class="btn primary sm" id="vc-xls">Descargar Excel</button><button class="btn ghost sm" id="vc-print">Imprimir</button>
+        <button class="btn primary sm" id="vc-xls">Descargar Excel</button><button class="btn ghost sm" id="vc-prog" title="Todas las personas de la selección, en orden alfabético, con sus vacaciones por mes (todos los años cargados)">Vacaciones programadas</button><button class="btn ghost sm" id="vc-print">Imprimir</button>
       </div></div>
     <div class="vc-res"><b>${Lt.length}</b> persona(s) · <b>${Lt.reduce((a,p)=>a+p.en.length,0)}</b> salida(s) · <b>${diasV}</b> días de vacaciones ${VC.modo==='anio'?'en el año':'en el mes'}
       <span class="vc-ley"><i class="vc-l plan"></i>Programadas <i class="vc-l pendiente"></i>Pedido pendiente <i class="vc-l do"></i>Domingo <i class="vc-l fe"></i>Feriado</span></div>
@@ -148,6 +148,56 @@ async function vcExcel(){
   App.toast(`Excel de vacaciones descargado${VC.modo==='anio'?` (${hojas} hojas)`:''}`);
 }
 
+// ---- Excel "Vacaciones programadas": todas las personas de la selección (con o sin vacaciones), en orden alfabético,
+// con una columna por mes de cada año cargado (2026 y a la derecha 2027…) y las fechas de cada salida en el mes en que empieza ----
+async function vcExcelProg(){
+  const T=vcDatos(), q=normTxt(VC.q||'');
+  const L=T.filter(p=>(!VC.tipo||p.tipo===VC.tipo)&&(!VC.sector||p.sector===VC.sector)&&(!VC.turno||p.turno===VC.turno)&&(!q||normTxt(p.nombre).includes(q)||p.leg.includes(VC.q.trim())))
+    .filter(p=>p.nombre).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  if(!L.length){ App.toast('No hay personas con estos filtros',true); return; }
+  const y0=+hoy().slice(0,4), ys=new Set([y0,y0+1]); L.forEach(p=>p.vac.forEach(v=>ys.add(+v.d.slice(0,4))));
+  const A=[...ys].filter(y=>y>=y0).sort();   // años: el actual y los siguientes con algo cargado (ej. 2026 y 2027)
+  const wb=new ExcelJS.Workbook(); wb.creator='Panel RRHH I.Casanova';
+  const ws=wb.addWorksheet('Vacaciones programadas',{views:[{state:'frozen',xSplit:2,ySplit:4}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9}});
+  const fino={style:'thin',color:{argb:'FFCBD5E1'}}, B={top:fino,left:fino,bottom:fino,right:fino}, fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+  const COL_A=['FF0F766E','FF1D4ED8','FF7C3AED','FFB45309'], COL_F=['FFCCFBF1','FFDBEAFE','FFEDE9FE','FFFEF3C7'];
+  const base=['Apellido y nombre','Legajo','Nómina','Sector','Turno'], nCol=base.length+A.length*13;
+  ws.columns=[{width:34},{width:10},{width:16},{width:20},{width:12}].concat(A.flatMap(()=>MESES_N.map(()=>({width:15})).concat([{width:9}])));
+  const filt=[VC.tipo?VC_TIPOS[VC.tipo]:'Toda la nómina',VC.sector||'',VC.turno||'',VC.q?`búsqueda "${VC.q}"`:''].filter(Boolean).join(' · ');
+  ws.mergeCells(1,1,1,nCol); ws.getCell(1,1).value=`Vacaciones programadas ${A[0]}–${A[A.length-1]} · ${filt}`;
+  ws.getCell(1,1).font={bold:true,size:15,color:{argb:'FFFFFFFF'}}; ws.getCell(1,1).fill=fill('FF0F172A'); ws.getCell(1,1).alignment={vertical:'middle'}; ws.getRow(1).height=28;
+  ws.mergeCells(2,1,2,nCol); ws.getCell(2,1).value=`${L.length} persona(s) en orden alfabético · cada salida figura en el mes en que empieza, con sus fechas y días · emitido ${new Date().toLocaleDateString('es-AR')}`;
+  ws.getCell(2,1).font={size:10,color:{argb:'FF475569'}};
+  // fila 3: franja de cada año; fila 4: meses
+  base.forEach((t,i)=>{ ws.mergeCells(3,i+1,4,i+1); const c=ws.getCell(3,i+1); c.value=t; c.font={bold:true,size:10}; c.fill=fill('FFF1F5F9'); c.border=B; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; });
+  A.forEach((y,k)=>{ const c0=base.length+1+k*13; ws.mergeCells(3,c0,3,c0+12); const c=ws.getCell(3,c0); c.value=String(y);
+    c.font={bold:true,size:13,color:{argb:'FFFFFFFF'}}; c.fill=fill(COL_A[k%4]); c.alignment={horizontal:'center',vertical:'middle'}; c.border=B;
+    MESES_N.concat([`Días ${y}`]).forEach((m,i)=>{ const h=ws.getCell(4,c0+i); h.value=i<12?m:m; h.font={bold:true,size:10,color:{argb:i<12?'FF0F172A':'FFFFFFFF'}}; h.fill=fill(i<12?COL_F[k%4]:COL_A[k%4]); h.border=B; h.alignment={horizontal:'center',vertical:'middle'}; });
+    ws.getCell(4,c0).border=Object.assign({},B,{left:{style:'medium',color:{argb:COL_A[k%4]}}}); });
+  ws.getRow(3).height=22; ws.getRow(4).height=18;
+  const dd=v=>Math.round((dObj(v.h)-dObj(v.d))/864e5)+1, fm=d=>`${d.slice(8,10)}/${d.slice(5,7)}`;
+  L.forEach((p,i)=>{
+    const vals=[p.nombre,+p.leg||p.leg,VC_TIPOS[p.tipo]||'',p.sector,p.turno], cel=[];
+    A.forEach(y=>{ let tot=0; for(let m=1;m<=12;m++){ const mm=`${y}-${String(m).padStart(2,'0')}`, vs=p.vac.filter(v=>v.d.slice(0,7)===mm).sort((a,b)=>a.d.localeCompare(b.d));
+        tot+=vs.filter(v=>v.est!=='pendiente').reduce((a,v)=>a+dd(v),0);
+        cel.push(vs); vals.push(vs.map(v=>`${fm(v.d)} al ${fm(v.h)}${v.h.slice(0,4)!==v.d.slice(0,4)?'/'+v.h.slice(0,4):''} (${dd(v)} d)${v.est==='pendiente'?' pendiente':''}`).join('\n')); }
+      cel.push(null); vals.push(tot||''); });
+    const r=ws.addRow(vals); const lineas=Math.max(1,...cel.map(c=>c?c.length:0)); r.height=Math.max(18,lineas*14);
+    r.eachCell({includeEmpty:true},(c,k)=>{ c.border=B; c.font={size:10,bold:k===1}; c.alignment={vertical:'middle',wrapText:k>base.length};
+      if(i%2) c.fill=fill('FFF8FAFC'); });
+    cel.forEach((vs,j)=>{ const c=r.getCell(base.length+1+j); if(vs===null){ c.font={size:10,bold:true}; c.alignment={horizontal:'center',vertical:'middle'}; return; }
+      if(vs.length){ const pend=vs.every(v=>v.est==='pendiente'); c.fill=fill(pend?'FFFFEDD5':'FFDCFCE7'); c.font={size:9.5,color:{argb:pend?'FF9A3412':'FF14532D'}}; c.alignment={horizontal:'center',vertical:'middle',wrapText:true}; }
+      if(j%13===0) c.border=Object.assign({},B,{left:{style:'medium',color:{argb:COL_A[Math.floor(j/13)%4]}}}); });
+  });
+  ws.addRow([]); const ly=ws.addRow(['Referencias:','','','Con vacaciones programadas','Pedido pendiente']);
+  ly.getCell(1).font={bold:true,size:9}; ly.getCell(4).fill=fill('FFDCFCE7'); ly.getCell(5).fill=fill('FFFFEDD5'); [4,5].forEach(k=>{ ly.getCell(k).font={size:9}; ly.getCell(k).border=B; });
+  const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=`Vacaciones programadas ${A[0]}-${A[A.length-1]}${VC.tipo?' - '+VC_TIPOS[VC.tipo]:''}${VC.sector?' - '+VC.sector:''}.xlsx`.replace(/[\\/:*?"<>|]/g,'');
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  App.toast(`Vacaciones programadas: ${L.length} persona(s), ${A.join(' y ')}`);
+}
+
 document.addEventListener('click',e=>{
   const v=document.getElementById('pv-cal'); if(!v) return;
   if(e.target.closest('[data-p="pv-cal"]')){ setTimeout(renderVacCal,0); return; }
@@ -155,6 +205,7 @@ document.addEventListener('click',e=>{
   const md=e.target.closest('[data-vcmodo]'); if(md){ VC.modo=md.dataset.vcmodo; renderVacCal(); return; }
   const m=e.target.closest('[data-vcm]'); if(m){ const k=+m.dataset.vcm; if(!k) VC.mes=hoy().slice(0,7); else { const d=new Date(+VC.mes.slice(0,4),+VC.mes.slice(5)-1+k,1); VC.mes=vcIso(d).slice(0,7); } renderVacCal(); return; }
   if(e.target.id==='vc-xls'){ vcExcel(); return; }
+  if(e.target.id==='vc-prog'){ vcExcelProg(); return; }
   if(e.target.id==='vc-print'){ document.body.classList.add('vc-printing'); setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('vc-printing'),500); },50); }
 });
 document.addEventListener('change',e=>{
