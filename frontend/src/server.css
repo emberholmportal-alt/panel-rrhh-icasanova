@@ -314,3 +314,48 @@ body.no-cargas #an-drop,body.no-cargas #drop,body.no-cargas #dropVac,body.no-car
 .ix-f3e{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12.5px;color:var(--text3);margin:-2px 0 10px}
 .ix-f3e span.ok{color:#4ade80} .ix-f3e small{color:var(--text3);margin-left:4px}
 .sc-w4{grid-column:1/-1} .sc-f textarea{width:100%;resize:vertical;min-height:84px;font:inherit}
+
+/* ================= VACACIONES · CALENDARIO POR EQUIPO ================= */
+.vc-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.vc-nav{display:flex;gap:6px;align-items:center} .vc-nav b{font-size:16px;margin-left:8px} .vc-nav .muted{font-size:12px}
+.vc-fil{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .vc-fil select,.vc-fil input[type=text]{width:auto;min-width:150px}
+.vc-res{font-size:12.5px;color:var(--text2);margin:2px 0 10px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.vc-ley{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap;color:var(--text3)} .vc-l{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:-6px}
+.vc-l.plan{background:#2f6d4c;border:1px solid #4ade80} .vc-l.pendiente{background:rgba(234,88,12,.25);border:1px dashed #fb923c}
+.vc-l.do{background:rgba(99,102,241,.35)} .vc-l.fe{background:rgba(245,158,11,.35)}
+.vc-scroll{overflow-x:auto;border:1px solid var(--stroke);border-radius:12px}
+.vc-grid{min-width:calc(250px + var(--vc-n) * 30px)}
+.vc-row{display:grid;grid-template-columns:250px repeat(var(--vc-n),minmax(30px,1fr));position:relative}
+.vc-n{position:sticky;left:0;z-index:3;background:var(--solid,#0b1220);border-right:1px solid var(--stroke2);padding:6px 10px;display:flex;gap:10px;align-items:center;min-width:0}
+.vc-n b{display:block;font-size:12.5px;font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.vc-n small{display:block;font-size:10.5px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+.vc-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#0b1220;background:linear-gradient(135deg,#7dd3fc,#a78bfa)}
+.vc-d{text-align:center;font-size:11px;color:var(--text3);padding:4px 0}
+.vc-h2 .vc-d span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-weight:700;color:var(--text)}
+.vc-h2 .vc-d.vc-hoy span{background:#0ea5e9;color:#fff}
+.vc-h3{border-bottom:1px solid var(--stroke2)} .vc-sem{text-align:center;font-size:11.5px;color:var(--text2);border:1px solid var(--stroke2);border-bottom:0;border-radius:6px 6px 0 0;margin:0 1px;padding:3px 0}
+.vc-h3 .vc-n{border-right:1px solid var(--stroke2)}
+.vc-p{min-height:52px;border-bottom:1px solid var(--stroke)} .vc-p>.vc-n{grid-row:1}
+.vc-c{grid-row:1;border-left:1px solid rgba(148,163,184,.12)}
+.vc-do{background:rgba(99,102,241,.16)} .vc-h1 .vc-do,.vc-h2 .vc-do{color:#a5b4fc}
+.vc-fe{background:rgba(245,158,11,.16)} .vc-h1 .vc-fe,.vc-h2 .vc-fe{color:#fcd34d}
+.vc-c.vc-hoy{box-shadow:inset 2px 0 0 #0ea5e9}
+.vc-v{grid-row:1;align-self:center;z-index:2;margin:0 2px;padding:5px 8px;border-radius:6px;background:#1f4d38;border:1px solid #4ade80;border-left:4px solid #22c55e;min-width:0;overflow:hidden;cursor:default}
+.vc-v b{display:block;font-size:12px;color:#ecfdf5;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vc-v small{display:block;font-size:10.5px;color:#bbf7d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vc-v.pendiente{background:rgba(234,88,12,.18);border:1px dashed #fb923c;border-left:4px solid #f97316} .vc-v.pendiente b{color:#ffedd5} .vc-v.pendiente small{color:#fed7aa}
+.vc-v.cont-i{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0} .vc-v.cont-d{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.vc-vacio{padding:24px;color:var(--text3);text-align:center}
+@media print{
+  body.vc-printing *{visibility:hidden}
+  body.vc-printing #pv-cal,body.vc-printing #pv-cal *{visibility:visible}
+  body.vc-printing #pv-cal{position:absolute;left:0;top:0;width:100%}
+  body.vc-printing .vc-fil,body.vc-printing .vc-nav button{display:none}
+  body.vc-printing .vc-scroll{overflow:visible;border:0} body.vc-printing .vc-grid{min-width:0}
+  body.vc-printing .vc-row{grid-template-columns:170px repeat(var(--vc-n),1fr)}
+  body.vc-printing .vc-n,body.vc-printing .vc-n b,body.vc-printing .vc-d span{color:#111!important;background:#fff!important}
+  body.vc-printing .vc-v{background:#dcfce7!important;border-color:#16a34a!important} body.vc-printing .vc-v b,body.vc-printing .vc-v small{color:#14532d!important}
+  body.vc-printing .vc-v.pendiente{background:#ffedd5!important} body.vc-printing .vc-do{background:#e0e7ff!important} body.vc-printing .vc-fe{background:#fef3c7!important}
+  body.vc-printing .vc-av{display:none}
+  @page{size:A4 landscape;margin:10mm}
+}
