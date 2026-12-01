@@ -120,3 +120,10 @@ APTO_FRIO = ("2026-11-19-apto-frio", {
     "286524": "GOMEZ FEDERICO PABLO", "286516": "MARQUEZ NICOLAS EZEQUIEL", "219588": "PALADEA LEONARDO DANIEL",
     "286334": "TORRES RODRIGO", "284977": "CASTELLO ROLANDO DANIEL", "284675": "FERREYRA MATIAS GABRIEL",
 })
+
+# Altas de eventuales con apto frío que todavía no vienen en la planilla (01/12/2026). Se suman como altas manuales
+# (si después llegan en la planilla, la planilla manda) y quedan marcados apto frío.
+EVENTUALES_FRIO = ("2026-12-01-altas-apto-frio", {
+    "286827": "NORIEGA LAUTARO MARTIN", "286826": "SANTIESTEBAN EZEQUIEL",
+    "286830": "MEDINA JORGE ALEJANDRO", "286823": "BRIZUELA FIDEL",
+})

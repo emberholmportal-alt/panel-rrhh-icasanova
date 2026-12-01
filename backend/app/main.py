@@ -141,6 +141,30 @@ def startup():
             ed.updated_by = "sistema"
             auth.audit(db, "sistema", "apto_frio", f"{len(legs_af)} eventuales con apto frío")
             nuevas.append(clave_af)
+        clave_ef, legs_ef = seed.EVENTUALES_FRIO
+        if clave_ef not in hechas:
+            ed = db.get(Doc, "eventuales")
+            if ed is None:
+                ed = Doc(key="eventuales", data={}, version=0)
+                db.add(ed)
+            data = dict(ed.data or {})
+            en_planilla = {str(r.get("legajo")) for r in ((data.get("ant") or {}).get("rows") or [])}
+            add = dict(data.get("antAdd") or {})
+            af = dict(data.get("aptoFrio") or {})
+            log = list(data.get("antLog") or [])
+            for leg, nom in legs_ef.items():
+                if leg not in en_planilla and leg not in add:
+                    add[leg] = {"legajo": leg, "nombre": nom, "nac": "", "doc": "", "ingreso": "", "egreso": "", "uo": "", "ultimo": "",
+                                "tarea": "SIN DATO", "turno": "SIN DATO", "activo": True, "estRaw": "ACTIVO", "motivoRaw": "", "detalle": ""}
+                    log.append({"acc": "Alta", "l": leg, "n": nom, "det": "alta con apto frío (falta completar tarea, turno e ingreso)", "by": "sistema", "at": iso(now())})
+                af.setdefault(leg, {"n": nom, "at": iso(now()), "por": "sistema"})
+            data.update({"antAdd": add, "aptoFrio": af, "antLog": log[-1000:]})
+            ed.data = data
+            ed.version = (ed.version or 0) + 1
+            ed.updated_at = now()
+            ed.updated_by = "sistema"
+            auth.audit(db, "sistema", "eventuales_frio", f"{len(legs_ef)} altas de eventuales con apto frío")
+            nuevas.append(clave_ef)
         # los agregados a mano (ej. delegados) tienen que estar siempre: si un guardado viejo los borró, se reponen
         nd0 = db.get(Doc, "nomina")
         if nd0 is not None:
