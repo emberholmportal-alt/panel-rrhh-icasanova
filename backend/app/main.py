@@ -165,6 +165,44 @@ def startup():
             ed.updated_by = "sistema"
             auth.audit(db, "sistema", "eventuales_frio", f"{len(legs_ef)} altas de eventuales con apto frío")
             nuevas.append(clave_ef)
+        clave_fx, fix = seed.EVENTUALES_LEG_FIX
+        if clave_fx not in hechas:
+            ed = db.get(Doc, "eventuales")
+            if ed is not None:
+                data = copy.deepcopy(ed.data or {})
+                ant = data.get("ant") or {}
+                rows = ant.get("rows") or []
+                for r in rows:
+                    if str(r.get("legajo")) in fix:
+                        r["legajo"] = fix[str(r["legajo"])]
+                # si quedó el mismo legajo dos veces en la planilla, se deja uno solo
+                vistos, unicos = set(), []
+                for r in rows:
+                    if str(r.get("legajo")) in vistos:
+                        continue
+                    vistos.add(str(r.get("legajo")))
+                    unicos.append(r)
+                if rows:
+                    ant["rows"] = unicos
+                    data["ant"] = ant
+                add = dict(data.get("antAdd") or {})
+                for malo, bueno in fix.items():
+                    add.pop(malo, None)
+                    if bueno in vistos:
+                        add.pop(bueno, None)   # ya está en la planilla: no hace falta el alta manual
+                    for k in ("antOv", "aptoFrio"):
+                        dk = dict(data.get(k) or {})
+                        if malo in dk:
+                            dk.setdefault(bueno, dk[malo])
+                            dk.pop(malo)
+                            data[k] = dk
+                data["antAdd"] = add
+                ed.data = data
+                ed.version = (ed.version or 0) + 1
+                ed.updated_at = now()
+                ed.updated_by = "sistema"
+                auth.audit(db, "sistema", "eventuales_legajo", ", ".join(f"{a}→{b}" for a, b in fix.items()))
+            nuevas.append(clave_fx)
         # los agregados a mano (ej. delegados) tienen que estar siempre: si un guardado viejo los borró, se reponen
         nd0 = db.get(Doc, "nomina")
         if nd0 is not None:

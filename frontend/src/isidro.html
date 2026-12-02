@@ -1696,6 +1696,9 @@ const HA={legajo:/legajo/i,nombre:/apellido/i,nac:/nacimiento/i,doc:/dni|cuil/i,
   antig:/antig/i,ultimo:/[uú]ltimo\s*d[ií]a/i,tarea:/tarea/i,turno:/turno/i,detalle:/detalle/i};
 const cap=s=>s?s.charAt(0).toUpperCase()+s.slice(1).toLowerCase():'';
 
+// legajos mal cargados en la planilla de eventuales → legajo correcto (para que no aparezca la misma persona dos veces)
+const ANT_LEG_FIX={'28682':'286827'};
+const antLegFix=r=>{ const c=ANT_LEG_FIX[String(r.legajo)]; return c?Object.assign({},r,{legajo:c}):r; };
 function parseAnt(rows){
   let hi=-1;
   for(let i=0;i<Math.min(rows.length,20);i++){
@@ -1729,14 +1732,16 @@ function parseAnt(rows){
 // lista de eventuales = archivo + altas cargadas en el panel, con las bajas/reactivaciones hechas en el panel
 let _antM={};
 const antRows=()=>{
-  const base=(DB.ant&&DB.ant.rows)||[], add=DB.antAdd||{}, ov=DB.antOv||{};
+  const base0=(DB.ant&&DB.ant.rows)||[], add=DB.antAdd||{}, ov=DB.antOv||{};
+  if(_antM.b===base0&&_antM.a===add&&_antM.o===ov&&_antM.v===window.ANTV) return _antM.r;
+  const base=base0.map(antLegFix);
   if(_antM.b===base&&_antM.a===add&&_antM.o===ov&&_antM.v===window.ANTV) return _antM.r;
   const ya=new Set(base.map(r=>r.legajo));
   const r=base.concat(Object.values(add).filter(x=>!ya.has(x.legajo))).map(x=>{ const o=ov[x.legajo]; if(!o||(!o.est&&!o.ed)) return x;
     const y=o.ed?Object.assign({},x,o.ed):Object.assign({},x), e=o.est;
     if(e) Object.assign(y,{activo:!!e.activo,egreso:e.activo?'':(e.egreso||y.egreso),estRaw:e.activo?'ACTIVO':'BAJA'});
     return y; });
-  _antM={b:base,a:add,o:ov,v:window.ANTV,r}; return r; };
+  _antM={b:base0,a:add,o:ov,v:window.ANTV,r}; return r; };
 const antAct=()=>antRows().filter(r=>r.activo);
 const antOv=l=>(DB.antOv&&DB.antOv[l])||{};
 const motivoDe=r=>{const o=antOv(r.legajo); return o.motivo!=null?o.motivo:'FPP'};
@@ -1980,7 +1985,7 @@ hookDrop('#dropVac','#fileVac','#btnPickVac',async f=>{
 hookDrop('#dropAnt','#fileAnt','#btnPickAnt',async f=>{
   if(typeof XLSX==='undefined'){toast('No cargó la librería de Excel.');return}
   try{
-    const rows=await readSheet(f,/antig/i), nuevos=parseAnt(rows);
+    const rows=await readSheet(f,/antig/i), nuevos=parseAnt(rows).map(antLegFix);
     // se ACTUALIZA: los legajos del archivo toman sus datos y su estado; los que no vienen quedan como estaban
     const antes=new Map(antRows().map(r=>[r.legajo,r])), base=new Map(((DB.ant&&DB.ant.rows)||[]).map(r=>[r.legajo,r]));
     nuevos.forEach(r=>base.set(r.legajo,r));

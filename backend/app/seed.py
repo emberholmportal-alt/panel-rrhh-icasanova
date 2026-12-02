@@ -127,3 +127,6 @@ EVENTUALES_FRIO = ("2026-12-01-altas-apto-frio", {
     "286827": "NORIEGA LAUTARO MARTIN", "286826": "SANTIESTEBAN EZEQUIEL",
     "286830": "MEDINA JORGE ALEJANDRO", "286823": "BRIZUELA FIDEL",
 })
+
+# Legajos mal cargados en la planilla de eventuales: el malo pasa a ser el correcto (y no queda la persona duplicada)
+EVENTUALES_LEG_FIX = ("2026-12-02-legajo-noriega", {"28682": "286827"})
