@@ -397,3 +397,17 @@ body.no-cargas #an-drop,body.no-cargas #drop,body.no-cargas #dropVac,body.no-car
   body.org-printing .org-tx b{color:#0f172a} body.org-printing .org-card{background:#fff;border-color:#cbd5e1}
   @page{size:A4 landscape;margin:8mm}
 }
+/* organigrama por turno y sector */
+.org-wrap{gap:18px;flex-wrap:wrap;overflow-x:visible}
+.org-blk{flex:0 0 auto;background:var(--glass);border:1px solid var(--stroke);border-radius:16px;overflow:hidden;padding-bottom:12px}
+.org-cols{display:flex;gap:10px;padding:10px 10px 0;align-items:flex-start}
+.org-scol{width:240px;flex:none;border:1px solid var(--stroke2);border-radius:12px;padding:0 0 10px;background:rgba(255,255,255,.015)}
+.org-sh{text-align:center;font-size:12px;font-weight:800;color:#5eead4;padding:7px 8px;border-bottom:1px solid var(--stroke2);letter-spacing:.03em}
+.org-sh.gen{color:var(--text2)}
+.org-card.ed{cursor:pointer}
+.org-modal{position:fixed;inset:0;background:rgba(2,6,23,.6);display:grid;place-items:center;z-index:200}
+.org-mbox{background:var(--solid,#0b1220);border:1px solid var(--stroke2);border-radius:14px;padding:16px 18px;width:min(380px,92vw);display:flex;flex-direction:column;gap:8px}
+.org-mbox label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2)} .org-mbtn{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+/* nómina: foto al lado del nombre */
+.nm-pn{white-space:nowrap} .nm-av{width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:9px;border:1.5px solid rgba(94,234,212,.5);display:inline-grid;place-items:center;font-size:11px}
+@media print{ body.org-printing .org-blk{background:#fff;border-color:#cbd5e1} body.org-printing .org-scol{border-color:#cbd5e1} body.org-printing .org-sh{color:#0f766e} }
