@@ -10,6 +10,7 @@ Sirve el panel (frontend/dist/index.html) y la API:
   /api/buzon/*    buzón de sugerencias
   /api/audit      registro de actividad (solo admin)
 """
+import base64
 import copy
 import json
 import re
@@ -955,6 +956,89 @@ async def indicadores_metas(request: Request, u: User = Depends(current_user), d
     auth.audit(db, u, "guardar", "Indicadores: metas")
     db.commit()
     return {"ok": True, "metas": limpio}
+
+
+# ---------------- Fotos del personal ----------------
+# Se guardan en el servidor (documento "fotos", fuera de los módulos para no viajar en /api/state):
+# {"img": {clave: dataURL jpeg}, "meta": {clave: {"n": nombre}}}. La clave es el legajo, o "org-<nombre>" para personal externo.
+_FOTOS = {"v": None, "img": {}}
+
+
+def _fotos_cache(db: Session) -> dict:
+    d = db.get(Doc, "fotos")
+    v = d.version if d else 0
+    if _FOTOS["v"] != v:
+        img = {}
+        for k, url in (((d.data or {}).get("img") or {}) if d else {}).items():
+            try:
+                img[k] = base64.b64decode(url.split(",", 1)[1])
+            except Exception:
+                pass
+        _FOTOS.update(v=v, img=img)
+    return _FOTOS
+
+
+def _puede_ver_fotos(u: User) -> bool:
+    return any(can_read(u, m) for m in ("nomina", "organigrama"))
+
+
+@app.get("/api/fotos")
+def fotos_lista(u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not _puede_ver_fotos(u):
+        raise HTTPException(403, "Sin acceso")
+    d = db.get(Doc, "fotos")
+    data = (d.data if d else None) or {}
+    return {"v": d.version if d else 0, "claves": sorted((data.get("img") or {}).keys()), "meta": data.get("meta") or {},
+            "puede_cargar": u.rol == "admin" or can_write(u, "nomina") or can_write(u, "organigrama")}
+
+
+@app.get("/api/fotos/{clave}")
+def foto(clave: str, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not _puede_ver_fotos(u):
+        raise HTTPException(403, "Sin acceso")
+    b = _fotos_cache(db)["img"].get(clave)
+    if b is None:
+        raise HTTPException(404, "Sin foto")
+    return Response(content=b, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/api/fotos")
+async def fotos_cargar(request: Request, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Suma o reemplaza fotos (ya recortadas y achicadas en el navegador). No borra las que no vienen."""
+    if not (u.rol == "admin" or can_write(u, "nomina") or can_write(u, "organigrama")):
+        raise HTTPException(403, "Sin permiso para cargar fotos")
+    raw = await request.body()
+    if len(raw) > 8_000_000:
+        raise HTTPException(413, "Demasiado grande")
+    body = json.loads(raw or b"{}")
+    fotos, meta = body.get("fotos") or {}, body.get("meta") or {}
+    if not isinstance(fotos, dict):
+        raise HTTPException(400, "Formato inválido")
+    d = db.scalar(select(Doc).where(Doc.key == "fotos").with_for_update())
+    if d is None:
+        d = Doc(key="fotos", data={"img": {}, "meta": {}}, version=0)
+        db.add(d)
+    data = copy.deepcopy(d.data or {})
+    img, mt = dict(data.get("img") or {}), dict(data.get("meta") or {})
+    n = 0
+    for k, url in fotos.items():
+        k = str(k)
+        if not re.fullmatch(r"[0-9]{1,9}|org-[a-z0-9-]{1,60}", k):
+            continue
+        if not (isinstance(url, str) and url.startswith("data:image/jpeg;base64,") and len(url) < 60_000):
+            continue
+        img[k] = url
+        if isinstance(meta.get(k), dict):
+            mt[k] = {"n": str(meta[k].get("n") or "")[:80]}
+        n += 1
+    data.update(img=img, meta=mt)
+    d.data = data
+    d.version += 1
+    d.updated_at = now()
+    d.updated_by = u.nombre
+    auth.audit(db, u, "guardar", f"Fotos del personal: {n}")
+    db.commit()
+    return {"ok": True, "cargadas": n, "total": len(img), "v": d.version}
 
 
 # modelos de formularios de sanciones (Word base de la empresa, con los campos a completar)
