@@ -9,7 +9,7 @@ const orgSlug=s=>'org-'+normTxt(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').repl
 const fotoUrl=k=>FOTOS.set.has(String(k))?`/api/fotos/${encodeURIComponent(k)}?v=${FOTOS.v}`:'';
 function fotoInic(n){ const p=String(n||'').replace(/\(.*?\)/g,'').split(/[ ,]+/).filter(Boolean); return ((p[0]||'')[0]||'')+((p[1]||'')[0]||''); }
 // avatar: la foto si existe; si no, las iniciales
-function fotoAv(k,nombre,cls){ const u=fotoUrl(k); return u?`<img class="${cls||'fx-av'}" src="${u}" alt="" loading="lazy" onerror="this.outerHTML='<span class=&quot;${cls||'fx-av'} fx-ini&quot;>${esc(fotoInic(nombre))}</span>'">`:`<span class="${cls||'fx-av'} fx-ini">${esc(fotoInic(nombre))}</span>`; }
+function fotoAv(k,nombre,cls,zoom){ const u=fotoUrl(k); return u?`<img class="${cls||'fx-av'}${zoom?' fx-zoom':''}" src="${u}" alt="" loading="lazy"${zoom?` data-fn="${esc(nombre)}" data-fl="${esc(k)}" title="Ver foto"`:''} onerror="this.outerHTML='<span class=&quot;${cls||'fx-av'} fx-ini&quot;>${esc(fotoInic(nombre))}</span>'">`:`<span class="${cls||'fx-av'} fx-ini">${esc(fotoInic(nombre))}</span>`; }
 async function fotosCargar(force){
   if(FOTOS.cargado&&!force) return; FOTOS.cargado=true;
   if(!(window.SRV&&SRV.mode==='online')) return;
@@ -18,7 +18,7 @@ async function fotosCargar(force){
 // recorte centrado al cuadrado (la cara está en el centro), agrandado y con un poco más de luz y contraste
 async function fotoProc(buf,ext){
   const blob=new Blob([buf],{type:ext==='png'?'image/png':'image/jpeg'}), bmp=await createImageBitmap(blob);
-  const w=bmp.width, h=bmp.height, lado=Math.min(w,h), sx=(w-lado)/2, sy=h>w?(h-lado)*0.25:0, S=120;
+  const w=bmp.width, h=bmp.height, lado=Math.min(w,h), sx=(w-lado)/2, sy=h>w?(h-lado)*0.25:0, S=lado>=200?240:120;
   const c=document.createElement('canvas'); c.width=S; c.height=S; const x=c.getContext('2d');
   x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
   x.filter='brightness(1.1) contrast(1.12) saturate(1.08)';
@@ -200,3 +200,20 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('click',e=>{ if(e.target.id==='org-print'){ document.body.classList.add('org-printing'); setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('org-printing'),500); },50); } });
 const _ovOrg=App.onView; App.onView=(id,f)=>{ _ovOrg(id,f); if(id==='v-org'){ renderOrg(); fotosCargar().then(renderOrg); } };
+
+// tocar una foto chica (nómina) abre una ventanita con la foto grande, el nombre y el legajo
+function fotoZoomCerrar(){ const z=document.getElementById('fx-zoom'); if(z) z.remove(); }
+document.addEventListener('click',e=>{
+  const im=e.target.closest&&e.target.closest('img.fx-zoom');
+  if(!im){ if(!(e.target.closest&&e.target.closest('#fx-zoom'))) fotoZoomCerrar(); return; }
+  e.stopPropagation(); fotoZoomCerrar();
+  const r=im.getBoundingClientRect(), W=196, H=246;
+  let x=r.right+12, y=r.top+r.height/2-H/2;
+  if(x+W>innerWidth-8) x=Math.max(8,r.left-W-12);
+  y=Math.min(Math.max(8,y),innerHeight-H-8);
+  const z=document.createElement('div'); z.id='fx-zoom'; z.style.left=x+'px'; z.style.top=y+'px';
+  z.innerHTML=`<img src="${im.src}" alt=""><b>${esc(im.dataset.fn||'')}</b>${im.dataset.fl?`<small>Legajo ${esc(im.dataset.fl)}</small>`:''}`;
+  document.body.appendChild(z);
+},true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') fotoZoomCerrar(); });
+addEventListener('scroll',fotoZoomCerrar,true);
