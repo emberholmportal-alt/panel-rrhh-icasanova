@@ -2510,7 +2510,7 @@ function renderConfig(){
   if(!$('#v-config')) return;
   $('#cf-on').checked=LK.on; $('#cf-min').value=LK.min; $('#cf-open').checked=!!LK.alAbrir; $('#cf-anim').value=LK.anim;
   $('#cf-min-v').textContent=LK.min+' min';
-  $('#cf-anim2').checked=UI.anim; $('#cf-bg').checked=UI.bg; $('#cf-snd').checked=UI.snd!==false;
+  $('#cf-anim2').checked=UI.anim; $('#cf-bg').checked=UI.bg; $('#cf-snd').checked=UI.snd!==false; try{ XMAS.engancharSw(); }catch(e){}
   $('#cf-state').innerHTML=LK.on?`<span class="sdot fresh"></span><span>Se bloquea después de <b>${LK.min} min</b> sin usar el panel${LK.alAbrir?' y cada vez que lo abrís':''}.</span>`:'<span class="sdot none"></span><span>El bloqueo automático está apagado. El botón de modo reposo sigue funcionando.</span>';
 }
 function hookConfig(){
