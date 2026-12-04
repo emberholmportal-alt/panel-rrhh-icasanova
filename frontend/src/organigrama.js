@@ -99,7 +99,7 @@ async function orgImportar(file){
     }
     if(!personas.length) throw new Error('No encontré personas debajo de los turnos');
     if(Object.keys(fotosOrg).length) await fotosSubir(fotosOrg,metaOrg);
-    DB.org={file:file.name,at:new Date().toISOString(),turnos:turnos.map(t=>({t:t.t,sectores:t.sectores.map(s=>s.s)})),niveles,personas,ov:(DB.org&&DB.org.ov)||{}};
+    DB.org={file:file.name,at:new Date().toISOString(),turnos:turnos.map(t=>({t:t.t,sectores:t.sectores.map(s=>s.s)})),niveles,personas,ov:(DB.org&&DB.org.ov)||{},add:(DB.org&&DB.org.add)||[]};
     // Franco Falcon es coordinador (pedido de RRHH): se aplica si nadie lo corrigió a mano
     const coordN=niveles.find(n=>/COORD/.test(normTxt(n))); if(coordN) personas.filter(p=>/^FRANCOFALCON$|^FALCONFRANCO$/.test(normTxt(p.nombre).replace(/[^A-Z]/g,''))).forEach(p=>{ const k=orgK(p); if(!DB.org.ov[k]) DB.org.ov[k]={nivel:coordN}; });
     await persist(); renderOrg();
@@ -110,8 +110,22 @@ async function orgImportar(file){
 const orgTitulo=s=>String(s||'').toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase());
 // correcciones hechas a mano (nivel, turno, sector, legajo, nota): se guardan por persona y sobreviven a una nueva carga del Excel
 const orgK=p=>normTxt(p.nombre).replace(/[^A-Z]/g,'')+'|'+normTxt(p.turno0||p.turno).replace(/[^A-Z]/g,'');
+// ajustes pedidos por RRHH: valen aunque el Excel no los traiga y se pueden pisar a mano desde la tarjeta
+const orgNk=n=>normTxt(n).replace(/[^A-Z]/g,'');
+function orgDefaults(O,L){
+  const coord=O.niveles.find(n=>/COORD/.test(normTxt(n))); if(!coord) return L;
+  const tM=O.turnos.find(t=>/MANANA/.test(normTxt(t.t).replace(/Ñ/g,'N')));
+  const secDe=(t,re)=>t&&(t.sectores||[]).find(x=>re.test(normTxt(x)))||'';
+  const es=(p,a,b)=>{ const k=orgNk(p.nombre); return k===a+b||k===b+a; };
+  L=L.map(p=>{ if(es(p,'FRANCO','FALCON')) return Object.assign({},p,{nivel:coord});
+    if(es(p,'WALTER','CHAPARRO')&&tM&&p.turno===tM.t) return Object.assign({},p,{nivel:coord,nota:'Refrigerados'});
+    return p; });
+  if(tM&&!L.some(p=>orgNk(p.nombre).includes('PENNACINO'))) L.push({id:'def-pennacino',nombre:'Sergio Pennacino',nota:'Congelados',nivel:coord,turno:tM.t,sector:secDe(tM,/CONGEL/)||secDe(tM,/REFRI/),leg:'199125',foto:'199125'});
+  return L;
+}
 function orgPersonas(){ const O=DB.org; if(!O) return []; const ov=O.ov||{};
-  return O.personas.map(p=>{ const o=ov[orgK(p)]; if(!o) return p; if(o.quitar) return null;
+  const base=orgDefaults(O,O.personas.concat(O.add||[]));
+  return base.map(p=>{ const o=ov[orgK(p)]; if(!o) return p; if(o.quitar) return null;
     const q=Object.assign({},p,{turno0:p.turno},o); if(o.leg!=null&&o.leg!==p.leg) q.foto=o.leg||p.foto; return q; }).filter(Boolean); }
 const orgNiveles=O=>[...new Set(O.niveles)].sort((a,b)=>{ const i=x=>{ const n=normTxt(x); const k=ORG_NIV_ORD.findIndex(w=>n.includes(w)); return k<0?99:k; }; return i(a)-i(b); });
 function renderOrg(){
@@ -121,6 +135,7 @@ function renderOrg(){
     <span style="flex:1"></span>
     ${ed?'<label class="btn ghost sm" style="cursor:pointer">Cargar organigrama (Excel)<input type="file" id="org-file" accept=".xlsx" hidden></label>':''}
     ${FOTOS.puede?'<label class="btn ghost sm" style="cursor:pointer" title="Excel con legajo, apellido y nombre y foto">Cargar fotos (Nómina con foto)<input type="file" id="org-fotos" accept=".xlsx" hidden></label>':''}
+    ${O&&ed?'<button class="btn ghost sm" id="org-add">Agregar persona</button>':''}
     ${O?'<button class="btn ghost sm" id="org-print">Imprimir</button>':''}</div>`;
   if(!O){ el.innerHTML=cab+`<div class="empty">Cargá el Excel del organigrama: turnos en la primera fila, sectores en la segunda y los niveles (Jefe/Responsable, Supervisores, Coordinadores) en la primera columna.</div>`; return; }
   const niv=orgNiveles(O), P0=orgPersonas();
@@ -149,10 +164,31 @@ function orgEditar(k){
     <div class="org-mbtn"><button class="btn primary sm" data-orgsave="${esc(k)}">Guardar</button><button class="btn ghost sm" data-orgquitar="${esc(k)}">Quitar del organigrama</button><button class="btn ghost sm" id="org-e-x">Cancelar</button></div></div></div>`;
   $('#org-e-tur').onchange=e=>{ const t=O.turnos.find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General','')+((t&&t.sectores)||[]).map(s=>opt(s,s,'')).join(''); };
 }
+function orgAlta(){
+  const O=DB.org, t0=O.turnos[0]||{sectores:[]};
+  const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+  $('#org-dlg').innerHTML=`<div class="org-modal"><div class="org-mbox"><b>Agregar persona al organigrama</b>
+    <label>Apellido y nombre<input type="text" id="org-a-nom" placeholder="ej. Sergio Pennacino"></label>
+    <label>Nivel<select id="org-e-niv">${orgNiveles(O).map(n=>opt(n,orgTitulo(n))).join('')}</select></label>
+    <label>Turno<select id="org-e-tur">${O.turnos.map(t=>opt(t.t,orgTitulo(t.t))).join('')}</select></label>
+    <label>Sector<select id="org-e-sec">${opt('','General')}${(t0.sectores||[]).map(s=>opt(s,s)).join('')}</select></label>
+    <label>Legajo<input type="text" id="org-e-leg" placeholder="se busca solo por el nombre si lo dejás vacío"></label>
+    <label>Nota<input type="text" id="org-e-nota" placeholder="ej. Congelados"></label>
+    <div class="org-mbtn"><button class="btn primary sm" id="org-a-ok">Agregar</button><button class="btn ghost sm" id="org-e-x">Cancelar</button></div></div></div>`;
+  $('#org-e-tur').onchange=e=>{ const t=O.turnos.find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General')+((t&&t.sectores)||[]).map(s=>opt(s,s)).join(''); };
+}
+async function orgAgregar(){
+  const nombre=$('#org-a-nom').value.replace(/\s+/g,' ').trim(); if(!nombre){ App.toast('Escribí el nombre',true); return; }
+  const leg=$('#org-e-leg').value.replace(/\D/g,'').replace(/^0+/,'')||orgBuscar(orgCandidatos(),nombre);
+  const O=DB.org; O.add=(O.add||[]).concat([{id:'a'+Date.now().toString(36),nombre,nota:$('#org-e-nota').value.trim(),nivel:$('#org-e-niv').value,turno:$('#org-e-tur').value,sector:$('#org-e-sec').value,leg,foto:leg||''}]);
+  await persist(); $('#org-dlg').innerHTML=''; renderOrg(); App.toast(leg?`Agregado (legajo ${leg})`:'Agregado sin legajo');
+}
 async function orgGuardarOv(k,o){ const O=DB.org; O.ov=Object.assign({},O.ov||{},{[k]:Object.assign({},(O.ov||{})[k]||{},o)}); await persist(); $('#org-dlg').innerHTML=''; renderOrg(); }
 document.addEventListener('click',async e=>{
   const v=document.getElementById('v-org'); if(!v||!v.contains(e.target)) return;
   if(e.target.id==='org-e-x'||e.target.classList.contains('org-modal')){ $('#org-dlg').innerHTML=''; return; }
+  if(e.target.id==='org-add'){ orgAlta(); return; }
+  if(e.target.id==='org-a-ok'){ await orgAgregar(); return; }
   const sv=e.target.closest('[data-orgsave]'); if(sv){ const leg=$('#org-e-leg').value.replace(/\D/g,'').replace(/^0+/,'');
     await orgGuardarOv(sv.dataset.orgsave,{nivel:$('#org-e-niv').value,turno:$('#org-e-tur').value,sector:$('#org-e-sec').value,leg,nota:$('#org-e-nota').value.trim()}); App.toast('Organigrama actualizado'); return; }
   const qt=e.target.closest('[data-orgquitar]'); if(qt){ if(!confirm('¿Quitar a esta persona del organigrama?')) return; await orgGuardarOv(qt.dataset.orgquitar,{quitar:true}); App.toast('Quitado del organigrama'); return; }
