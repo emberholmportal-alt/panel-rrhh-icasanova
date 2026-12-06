@@ -1,4 +1,4 @@
-/* ===================== NAVIDAD: nieve sutil + guirnalda de luces ===================== */
+/* ===================== NAVIDAD: nieve sutil + guirnalda de pino ===================== */
 // Solo del 1/12 al 6/1. Se apaga con el interruptor "Nieve navideña", en Modo Gris y si el sistema pide menos movimiento.
 const XMAS=(()=>{
   const d=new Date(), temporada=d.getMonth()===11||(d.getMonth()===0&&d.getDate()<=6);
@@ -12,12 +12,27 @@ const XMAS=(()=>{
     for(const f of fl){ f.o+=f.w*dt; f.y+=f.v*dt; f.x+=Math.sin(f.o)*.35*dt; if(f.y>H+6){ Object.assign(f,copo(false)); }
       if(f.x<-6) f.x=W+6; else if(f.x>W+6) f.x=-6;
       ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=`rgba(235,245,255,${f.a})`; ctx.fill(); } }
-  function guirnalda(){ const tb=document.querySelector('.topbar'); if(!tb||garl) return;
-    garl=document.createElement('div'); garl.className='xmas-garl'; garl.setAttribute('aria-hidden','true');
-    const col=['r','g','y','b'], n=Math.ceil(innerWidth/38);
-    garl.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 100 10"><path d="M0 2 Q 5 9 10 2 T 20 2 T 30 2 T 40 2 T 50 2 T 60 2 T 70 2 T 80 2 T 90 2 T 100 2"/></svg>'+
-      Array.from({length:n},(_,i)=>`<i class="${col[i%4]}" style="left:${(i+.5)*100/n}%;animation-delay:${(i*.37%2.4).toFixed(2)}s"></i>`).join('');
-    tb.appendChild(garl); }
+  // guirnalda de pino: tramos colgados entre ganchos, con agujas verdes, moños rojos, bolitas y luces encima
+  function guirnaldaSvg(Wt){
+    let sd=7; const rnd=()=>(sd=(sd*9301+49297)%233280)/233280;
+    const tramo=Wt<900?170:230, n=Math.max(3,Math.round(Wt/tramo)), L=Wt/n, top=5, sag=11;
+    const yAt=x=>{ const t=(x%L)/L; return top+sag*Math.sin(Math.PI*t); };
+    let osc='', med='', cla='', bol='', luz='', mon='';
+    for(let x=0;x<=Wt;x+=1.6){ const y=yAt(x);
+      for(let k=0;k<3;k++){ const a=rnd()*6.283, len=3+rnd()*5.5, x2=x+Math.cos(a)*len, y2=y+Math.sin(a)*len*.75, seg=`M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        const c=rnd(); if(c<.42) osc+=seg; else if(c<.85) med+=seg; else cla+=seg; } }
+    const colB=['#dc2626','#f59e0b','#e5e7eb','#2563eb'], colL=['r','y','b','g'];
+    for(let s=0;s<n;s++){ const x0=s*L;
+      [.28,.5,.72].forEach((f,q)=>{ const x=x0+L*f, y=yAt(x)+4.5; bol+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6" fill="${colB[(s+q)%4]}"/><circle cx="${(x-.8).toFixed(1)}" cy="${(y-.9).toFixed(1)}" r=".8" fill="#fff" opacity=".7"/>`; });
+      for(let q=0;q<6;q++){ const x=x0+L*(q+.5)/6; luz+=`<i class="${colL[(s*6+q)%4]}" style="left:${(x/Wt*100).toFixed(2)}%;top:${(yAt(x)-3).toFixed(1)}px;animation-delay:${((s*6+q)*.37%2.4).toFixed(2)}s"></i>`; }
+      if(s>0) mon+=`<g transform="translate(${x0.toFixed(1)} ${top-1})"><path d="M0 0 C-6 -5 -9 1 -7 4 C-5 6 -2 3 0 0 C2 3 5 6 7 4 C9 1 6 -5 0 0Z" fill="#b91c1c"/><path d="M0 0 L-4 10 M0 0 L4 10" stroke="#b91c1c" stroke-width="2" stroke-linecap="round"/><circle r="1.8" fill="#991b1b"/></g>`;
+    }
+    for(let k=0;k<n*5;k++){ const x=rnd()*Wt, y=yAt(x)+(rnd()-.5)*5; bol+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.3" fill="#ef4444"/>`; }
+    return `<svg width="${Wt}" height="30" viewBox="0 0 ${Wt} 30"><path d="${osc}" stroke="#14532d" stroke-width="1.6" stroke-linecap="round"/><path d="${med}" stroke="#15803d" stroke-width="1.4" stroke-linecap="round"/><path d="${cla}" stroke="#4ade80" stroke-width="1" stroke-linecap="round" opacity=".8"/>${bol}${mon}</svg>${luz}`;
+  }
+  function guirnalda(){ const tb=document.querySelector('.ticker')||document.querySelector('.topbar'); if(!tb) return;
+    if(!garl){ garl=document.createElement('div'); garl.className='xmas-garl'; garl.setAttribute('aria-hidden','true'); tb.appendChild(garl); }
+    const w=Math.round(tb.clientWidth); if(garl.dataset.w==w) return; garl.dataset.w=w; garl.innerHTML=guirnaldaSvg(w); }
   function aplicar(){
     const on=quiere();
     document.documentElement.classList.toggle('xmas',on);
@@ -25,7 +40,7 @@ const XMAS=(()=>{
       if(!raf&&!document.hidden) raf=requestAnimationFrame(paso); }
     else { cancelAnimationFrame(raf); raf=0; if(cv){ cv.remove(); cv=null; fl=[]; } }
   }
-  addEventListener('resize',()=>{ if(cv) medir(); });
+  addEventListener('resize',()=>{ if(cv){ medir(); guirnalda(); } });
   document.addEventListener('visibilitychange',()=>{ if(document.hidden){ cancelAnimationFrame(raf); raf=0; } else aplicar(); });
   setInterval(()=>{ if(!!cv!==quiere()) aplicar(); },1500); // sigue al Modo Gris sin tocar su código
   // interruptores (barra lateral y Configuración): solo se muestran en temporada
