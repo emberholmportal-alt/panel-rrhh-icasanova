@@ -4,14 +4,48 @@ const XMAS=(()=>{
   const d=new Date(), temporada=d.getMonth()===11||(d.getMonth()===0&&d.getDate()<=6);
   let cv=null, ctx=null, fl=[], raf=0, last=0, W=0, H=0, dpr=1, garl=null;
   const quiere=()=>temporada&&UI.nieve!==false&&!UI.gris&&!reduced;
+  // copos con forma de cristal (seis brazos con ramitas), dibujados una vez y reutilizados
+  const SPR=[]; function sprites(){ if(SPR.length) return; for(let v=0;v<3;v++){ const R=16, c=document.createElement('canvas'); c.width=c.height=R*2+4; const g=c.getContext('2d');
+      g.translate(R+2,R+2); g.strokeStyle='#f1f7ff'; g.lineCap='round'; g.lineWidth=2.1; g.shadowColor='rgba(200,225,255,.9)'; g.shadowBlur=3;
+      for(let k=0;k<6;k++){ g.save(); g.rotate(k*Math.PI/3); g.beginPath(); g.moveTo(0,0); g.lineTo(0,-R);
+        const b=[[.42,.34],[.68,.26]].concat(v===1?[[.22,.22]]:[]); b.forEach(([p,l])=>{ g.moveTo(0,-R*p); g.lineTo(-R*l,-R*p-R*l*(v===2?.55:.8)); g.moveTo(0,-R*p); g.lineTo(R*l,-R*p-R*l*(v===2?.55:.8)); });
+        g.stroke(); g.restore(); }
+      g.beginPath(); g.arc(0,0,2.2,0,6.283); g.fillStyle='#f1f7ff'; g.fill(); SPR.push(c); } }
+  // nieve acumulada abajo: un perfil de alturas que crece con cada copo que llega al piso
+  let suelo=[], SP=6; const TOPE=()=>Math.min(24,Math.max(14,H*.026));
+  function armarSuelo(){ const n=Math.ceil(W/SP)+2, viejo=suelo; suelo=Array.from({length:n},(_,i)=>viejo[i]!=null?viejo[i]:8+Math.sin(i*.31)*1.6+Math.sin(i*.07+1)*2.2+Math.random()*.8); }
+  function posar(x,cant){ const i=Math.round(x/SP), top=TOPE(); for(let k=-3;k<=3;k++){ const j=i+k; if(j<0||j>=suelo.length) continue;
+      const lim=top*(.78+.22*Math.sin(j*.19)); suelo[j]=Math.min(lim,suelo[j]+cant*(1-Math.abs(k)/4)); } }
+  function dibujarSuelo(){ if(!suelo.length) return; ctx.beginPath(); ctx.moveTo(0,H); ctx.lineTo(0,H-suelo[0]);
+    for(let i=1;i<suelo.length;i++){ const x=i*SP, xm=x-SP/2; ctx.quadraticCurveTo(x-SP,H-suelo[i-1],xm,H-(suelo[i-1]+suelo[i])/2); }
+    ctx.lineTo(W,H); ctx.closePath();
+    const top=TOPE(), gr=ctx.createLinearGradient(0,H-top,0,H); gr.addColorStop(0,'rgba(248,251,255,.95)'); gr.addColorStop(.55,'rgba(226,236,250,.9)'); gr.addColorStop(1,'rgba(196,212,235,.85)');
+    ctx.save(); ctx.shadowColor='rgba(180,210,255,.55)'; ctx.shadowBlur=8; ctx.fillStyle=gr; ctx.fill(); ctx.restore();
+    // brillitos sobre la nieve
+    ctx.fillStyle='rgba(255,255,255,.9)'; for(let i=2;i<suelo.length;i+=7){ const y=H-suelo[i]+2+(i%3); ctx.fillRect(i*SP+(i%5),y,1.2,1.2); } }
   function medir(){ dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
-    const n=Math.round(Math.min(70,Math.max(22,W*H/26000))); while(fl.length<n) fl.push(copo(true)); fl.length=n; }
-  function copo(arriba){ const z=Math.random(); return {x:Math.random()*W,y:arriba?Math.random()*H:-8,r:.8+z*2.1,v:.25+z*.75,a:.22+z*.45,o:Math.random()*6.28,w:.004+Math.random()*.01}; }
+    sprites(); armarSuelo(); const n=Math.round(Math.min(80,Math.max(26,W*H/24000))); while(fl.length<n) fl.push(copo(true)); fl.length=n; }
+  function copo(arriba){ const z=Math.random(), cristal=z>.5;
+    return {x:Math.random()*W,y:arriba?Math.random()*H:-12,r:cristal?2.6+(z-.5)*7:.8+z*1.6,cr:cristal,s:Math.floor(Math.random()*3),
+      v:.3+z*.7,a:cristal?.5+Math.random()*.35:.25+z*.4,o:Math.random()*6.28,w:.004+Math.random()*.01,g:Math.random()*6.28,gv:(Math.random()-.5)*.03}; }
   function paso(t){ raf=requestAnimationFrame(paso); if(t-last<33) return; const dt=Math.min(3,(t-last)/16.7||1); last=t;
     ctx.clearRect(0,0,W,H);
-    for(const f of fl){ f.o+=f.w*dt; f.y+=f.v*dt; f.x+=Math.sin(f.o)*.35*dt; if(f.y>H+6){ Object.assign(f,copo(false)); }
-      if(f.x<-6) f.x=W+6; else if(f.x>W+6) f.x=-6;
-      ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=`rgba(235,245,255,${f.a})`; ctx.fill(); } }
+    for(const f of fl){ f.o+=f.w*dt; f.y+=f.v*dt; f.x+=Math.sin(f.o)*.35*dt; f.g+=f.gv*dt;
+      if(f.x<-8) f.x=W+8; else if(f.x>W+8) f.x=-8;
+      const piso=H-(suelo[Math.round(f.x/SP)]||0);
+      if(f.y>=piso-f.r*.3){ if(f.x>=0&&f.x<=W) posar(f.x,f.cr?1.4:.5); Object.assign(f,copo(false)); continue; }
+      if(f.cr){ const sz=f.r*2; ctx.save(); ctx.globalAlpha=f.a; ctx.translate(f.x,f.y); ctx.rotate(f.g); ctx.drawImage(SPR[f.s],-sz,-sz,sz*2,sz*2); ctx.restore(); }
+      else { ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=`rgba(235,245,255,${f.a})`; ctx.fill(); } }
+    dibujarSuelo(); }
+  // gorrito de Papá Noel sobre la esquina del logo
+  function gorro(){ const chip=document.querySelector('.brand .lg-chip'); if(!chip||chip.querySelector('.xmas-hat')) return;
+    const h=document.createElement('span'); h.className='xmas-hat'; h.setAttribute('aria-hidden','true');
+    h.innerHTML=`<svg viewBox="0 0 64 56" width="40" height="35"><defs><linearGradient id="xh-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ef4444"/><stop offset="1" stop-color="#991b1b"/></linearGradient></defs>
+      <path d="M10 42 C12 24 22 8 40 6 C50 5 57 12 58 24 C55 18 49 15 44 17 C47 24 48 33 50 42 Z" fill="url(#xh-r)"/>
+      <path d="M40 6 C33 12 30 26 31 42" stroke="rgba(0,0,0,.18)" stroke-width="2" fill="none"/>
+      <rect x="5" y="38" width="50" height="12" rx="6" fill="#f8fafc"/><path d="M9 41h42M11 46h38" stroke="#dbe4ee" stroke-width="1.4" stroke-dasharray="2 3"/>
+      <circle cx="57" cy="26" r="6.5" fill="#f8fafc"/><circle cx="55" cy="24" r="2" fill="#fff"/></svg>`;
+    chip.appendChild(h); }
   // guirnalda de pino: tramos colgados entre ganchos, con agujas verdes, moños rojos, bolitas y luces encima
   function guirnaldaSvg(Wt){
     let sd=7; const rnd=()=>(sd=(sd*9301+49297)%233280)/233280;
@@ -36,7 +70,7 @@ const XMAS=(()=>{
   function aplicar(){
     const on=quiere();
     document.documentElement.classList.toggle('xmas',on);
-    if(on){ guirnalda(); if(!cv){ cv=document.createElement('canvas'); cv.id='xmas-snow'; cv.setAttribute('aria-hidden','true'); document.body.appendChild(cv); ctx=cv.getContext('2d'); medir(); }
+    if(on){ guirnalda(); gorro(); if(!cv){ cv=document.createElement('canvas'); cv.id='xmas-snow'; cv.setAttribute('aria-hidden','true'); document.body.appendChild(cv); ctx=cv.getContext('2d'); medir(); }
       if(!raf&&!document.hidden) raf=requestAnimationFrame(paso); }
     else { cancelAnimationFrame(raf); raf=0; if(cv){ cv.remove(); cv=null; fl=[]; } }
   }

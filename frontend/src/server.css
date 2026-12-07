@@ -427,3 +427,6 @@ html.xmas .xmas-garl{display:block}
 @keyframes xmas-tw{0%,100%{opacity:.35}50%{opacity:.85}}
 @media print{#xmas-snow,.xmas-garl{display:none!important}}
 html.xmas .ticker{overflow:visible} html.xmas .tk-view{overflow:hidden}
+.brand .lg-chip{position:relative}
+.xmas-hat{position:absolute;left:-17px;top:-19px;transform:rotate(-24deg);pointer-events:none;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));z-index:2}
+html.xmas .xmas-hat{display:block}
