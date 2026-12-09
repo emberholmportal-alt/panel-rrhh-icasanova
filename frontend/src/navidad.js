@@ -5,15 +5,15 @@ const XMAS=(()=>{
   let cv=null, ctx=null, fl=[], raf=0, last=0, W=0, H=0, dpr=1, garl=null;
   const quiere=()=>temporada&&UI.nieve!==false&&!reduced;
   // copos con forma de cristal (seis brazos con ramitas), dibujados una vez y reutilizados
-  // copos con forma de cristal (seis brazos con ramitas); en Modo Gris llevan un contorno gris para verse sobre fondo claro
+  // copos con forma de cristal (seis brazos con ramitas); en Modo Gris son grises para verse sobre el fondo blanco
   const SPR=[], SPRG=[]; function sprites(){ if(SPR.length) return; for(const borde of [false,true]) for(let v=0;v<3;v++){ const R=16, c=document.createElement('canvas'); c.width=c.height=R*2+6; const g=c.getContext('2d');
       g.translate(R+3,R+3); g.lineCap='round';
       const trazo=()=>{ for(let k=0;k<6;k++){ g.save(); g.rotate(k*Math.PI/3); g.beginPath(); g.moveTo(0,0); g.lineTo(0,-R);
         const b=[[.42,.34],[.68,.26]].concat(v===1?[[.22,.22]]:[]); b.forEach(([p,l])=>{ g.moveTo(0,-R*p); g.lineTo(-R*l,-R*p-R*l*(v===2?.55:.8)); g.moveTo(0,-R*p); g.lineTo(R*l,-R*p-R*l*(v===2?.55:.8)); });
         g.stroke(); g.restore(); } g.beginPath(); g.arc(0,0,2.4,0,6.283); g.fill(); };
-      if(borde){ g.strokeStyle=g.fillStyle='rgba(71,85,105,.75)'; g.lineWidth=4.4; trazo(); }
-      else { g.shadowColor='rgba(200,225,255,.9)'; g.shadowBlur=3; }
-      g.strokeStyle=g.fillStyle='#f8fbff'; g.lineWidth=2.2; trazo(); (borde?SPRG:SPR).push(c); } }
+      if(borde){ g.strokeStyle=g.fillStyle='#8391a7'; g.lineWidth=2.3; trazo(); }
+      else { g.shadowColor='rgba(200,225,255,.9)'; g.shadowBlur=3; g.strokeStyle=g.fillStyle='#f8fbff'; g.lineWidth=2.2; trazo(); }
+      (borde?SPRG:SPR).push(c); } }
   const gris=()=>document.documentElement.classList.contains('gris');
   // nieve acumulada abajo: un perfil de alturas que crece con cada copo que llega al piso
   let suelo=[], SP=6; const TOPE=()=>Math.min(24,Math.max(14,H*.026));
@@ -23,9 +23,10 @@ const XMAS=(()=>{
   function dibujarSuelo(){ if(!suelo.length) return; ctx.beginPath(); ctx.moveTo(0,H); ctx.lineTo(0,H-suelo[0]);
     for(let i=1;i<suelo.length;i++){ const x=i*SP, xm=x-SP/2; ctx.quadraticCurveTo(x-SP,H-suelo[i-1],xm,H-(suelo[i-1]+suelo[i])/2); }
     ctx.lineTo(W,H); ctx.closePath();
-    const top=TOPE(), gr=ctx.createLinearGradient(0,H-top,0,H); gr.addColorStop(0,'rgba(248,251,255,.95)'); gr.addColorStop(.55,'rgba(226,236,250,.9)'); gr.addColorStop(1,'rgba(196,212,235,.85)');
-    const g2=gris(); ctx.save(); ctx.shadowColor=g2?'rgba(51,65,85,.35)':'rgba(180,210,255,.55)'; ctx.shadowBlur=g2?6:8; ctx.fillStyle=gr; ctx.fill(); ctx.restore();
-    if(g2){ ctx.save(); ctx.lineWidth=1.3; ctx.strokeStyle='rgba(100,116,139,.8)'; ctx.stroke(); ctx.restore(); }
+    const top=TOPE(), g2=gris(), gr=ctx.createLinearGradient(0,H-top,0,H);
+    if(g2){ gr.addColorStop(0,'rgba(203,213,225,.95)'); gr.addColorStop(.55,'rgba(176,188,204,.93)'); gr.addColorStop(1,'rgba(148,163,184,.9)'); }
+    else { gr.addColorStop(0,'rgba(248,251,255,.95)'); gr.addColorStop(.55,'rgba(226,236,250,.9)'); gr.addColorStop(1,'rgba(196,212,235,.85)'); }
+    ctx.save(); ctx.shadowColor=g2?'rgba(100,116,139,.3)':'rgba(180,210,255,.55)'; ctx.shadowBlur=g2?5:8; ctx.fillStyle=gr; ctx.fill(); ctx.restore();
     // brillitos sobre la nieve
     ctx.fillStyle='rgba(255,255,255,.9)'; for(let i=2;i<suelo.length;i+=7){ const y=H-suelo[i]+2+(i%3); ctx.fillRect(i*SP+(i%5),y,1.2,1.2); } }
   function medir(){ dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -39,8 +40,8 @@ const XMAS=(()=>{
       if(f.x<-8) f.x=W+8; else if(f.x>W+8) f.x=-8;
       const piso=H-(suelo[Math.round(f.x/SP)]||0);
       if(f.y>=piso-f.r*.3){ if(f.x>=0&&f.x<=W) posar(f.x,f.cr?1.4:.5); Object.assign(f,copo(false)); continue; }
-      if(f.cr){ const sz=f.r*1.6; ctx.save(); ctx.globalAlpha=gr?Math.min(1,f.a+.25):f.a; ctx.translate(f.x,f.y); ctx.rotate(f.g); ctx.drawImage((gr?SPRG:SPR)[f.s],-sz,-sz,sz*2,sz*2); ctx.restore(); }
-      else { ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=`rgba(248,251,255,${gr?Math.min(1,f.a+.3):f.a})`; ctx.fill(); if(gr){ ctx.lineWidth=.8; ctx.strokeStyle=`rgba(71,85,105,${Math.min(.8,f.a+.2)})`; ctx.stroke(); } } }
+      if(f.cr){ const sz=f.r*1.6; ctx.save(); ctx.globalAlpha=gr?Math.min(.9,f.a+.2):f.a; ctx.translate(f.x,f.y); ctx.rotate(f.g); ctx.drawImage((gr?SPRG:SPR)[f.s],-sz,-sz,sz*2,sz*2); ctx.restore(); }
+      else { ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=gr?`rgba(131,145,167,${Math.min(.85,f.a+.25)})`:`rgba(248,251,255,${f.a})`; ctx.fill(); } }
     dibujarSuelo(); }
   // gorrito de Papá Noel sobre la esquina del logo
   function gorro(){ const chip=document.querySelector('.brand .lg-chip'); if(!chip||chip.querySelector('.xmas-hat')) return;
