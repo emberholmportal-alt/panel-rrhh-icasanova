@@ -128,11 +128,12 @@ function orgDefaults(O,L){
   [['Joaquín Oliva','OLIVA','JOAQUIN',sup,'RECURSOS HUMANOS','Recursos Humanos','','211945'],
    ['Ariel Flores Valdez','FLORES','ARIEL',coord,'RECURSOS HUMANOS','Recursos Humanos','','230023'],
    ['Guadalupe Maamari','MAAMARI','GUADALUPE',coord,'RECURSOS HUMANOS','Recursos Humanos','Selección','236611'],
-   ['Rubén Campos','CAMPOS','RUBEN',coord,'RECURSOS HUMANOS','Inplant','Inplant','232456'],
+   ['Rubén Campos','CAMPOS','RUBEN',coord,'RECURSOS HUMANOS','Inplant','','232456','GLD/Carrefour'],
    ['Gabriel De Masi','MASI','GABRIEL',jefe,'SEGURIDAD E HIGIENE','','',''],
    ['Diego Stein','STEIN','DIEGO',sup,'SEGURIDAD E HIGIENE','','',''],
    ['Aylén Vivone','VIVONE','AYLEN','Auxiliares','SEGURIDAD E HIGIENE','','','236065']]
-   .forEach(([nombre,a,b,nivel,turno,sector,nota,leg])=>{ if(!ya(a,b)) L.push({id:'def-'+orgNk(nombre).toLowerCase(),nombre,nota,nivel,turno,sector,leg,foto:leg,externo:!leg}); });
+   // rol: otro título para esa fila (ej. Rubén Campos, Inplant GLD/Carrefour, a la altura de los coordinadores)
+   .forEach(([nombre,a,b,nivel,turno,sector,nota,leg,rol])=>{ if(!ya(a,b)) L.push({id:'def-'+orgNk(nombre).toLowerCase(),nombre,nota,nivel,turno,sector,leg,foto:leg,externo:!leg,rol}); });
   if(tM&&!L.some(p=>orgNk(p.nombre).includes('PENNACINO'))) L.push({id:'def-pennacino',nombre:'Sergio Pennacino',nota:'Congelados',nivel:coord,turno:tM.t,sector:secDe(tM,/CONGEL/)||secDe(tM,/REFRI/),leg:'199125',foto:'199125'});
   return L;
 }
@@ -162,7 +163,8 @@ function renderOrg(){
     return `<section class="org-blk"><header class="org-th">${esc(orgTitulo(t.t).replace(/ (E|Y|De|Del) /g,m=>m.toLowerCase()))}</header><div class="org-cols" style="grid-template-columns:repeat(${colsS.length},240px);grid-template-rows:repeat(${nivB.length+cab},auto)">${colsS.map(c=>{ let hay=false;
       return `<div class="org-scol" style="grid-row:1 / span ${nivB.length+cab}">${cab?`<div class="org-sh${c.s?'':' gen'}">${esc(c.s||'General')}</div>`:''}
         ${nivB.map(n=>{ const L=c.L.filter(p=>p.nivel===n); if(!L.length) return '<div class="org-niv vacio"></div>'; const link=hay; hay=true;
-          return `<div class="org-niv">${link?'<div class="org-link"></div>':''}<div class="org-nl">${esc(orgTitulo(n))}</div><div class="org-cards">${L.map(card).join('')}</div></div>`; }).join('')}
+          const rol=L.every(p=>p.rol)?L[0].rol:orgTitulo(n);
+          return `<div class="org-niv">${link?'<div class="org-link"></div>':''}<div class="org-nl">${esc(rol)}</div><div class="org-cards">${L.map(card).join('')}</div></div>`; }).join('')}
       </div>`; }).join('')}</div></section>`; }).join('');
   el.innerHTML=cab+`<div class="org-wrap">${bloques}</div><div id="org-dlg"></div>`;
 }
