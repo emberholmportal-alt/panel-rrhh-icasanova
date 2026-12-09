@@ -841,6 +841,9 @@ async def put_doc(key: str, request: Request, u: User = Depends(current_user), d
         ex_cur = ((d.data or {}).get("nomina") or {}).get("extra")
         if ex_cur and isinstance(data.get("nomina"), dict) and not data["nomina"].get("extra"):
             data = {**data, "nomina": {**data["nomina"], "extra": ex_cur}}
+    if key == "indumentaria" and d.data:
+        # stock y entregas solo cambian por /api/ropa/*: guardar la campaña no los pisa
+        data = {**data, **{k: d.data[k] for k in ("ropaStock", "ropaEnt") if k in d.data}}
     if key == "viandas" and d.data:
         # lo que contó la cocina se carga aparte (/api/comidas/cocina): el recálculo de Comidas no lo pisa
         cur = ((d.data or {}).get("viandas") or {}).get("cocina")
@@ -1047,11 +1050,197 @@ MODELOS = Path(__file__).parent / "modelos"
 
 @app.get("/api/modelos/{nombre}")
 def modelo_sancion(nombre: str, u: User = Depends(current_user)):
-    if nombre not in ("pedido_explicacion", "apercibimiento", "suspension"):
+    if nombre == "entrega_epp":
+        if not can_read(u, "indumentaria"):
+            raise HTTPException(403, "Sin acceso a Indumentaria")
+    elif nombre not in ("pedido_explicacion", "apercibimiento", "suspension"):
         raise HTTPException(404, "Modelo inexistente")
-    if not can_read(u, "sanciones"):
+    elif not can_read(u, "sanciones"):
         raise HTTPException(403, "Sin acceso a Sanciones")
     return FileResponse(MODELOS / f"{nombre}.docx", media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+# ---------------- Indumentaria: stock y entregas ----------------
+# Cada movimiento se aplica en el servidor sobre la última versión (con bloqueo), así dos personas
+# entregando a la vez nunca dejan el stock mal contado.
+def _ropa_doc(db: Session) -> Doc:
+    d = db.scalar(select(Doc).where(Doc.key == "indumentaria").with_for_update())
+    if d is None:
+        d = Doc(key="indumentaria", data={}, version=0)
+        db.add(d)
+        db.flush()
+    return d
+
+
+def _ropa_guardar(db: Session, d: Doc, data: dict, u: User, accion: str, detalle: str) -> dict:
+    d.data = data
+    d.version += 1
+    d.updated_at = now()
+    d.updated_by = u.nombre
+    auth.audit(db, u, accion, "Indumentaria: " + detalle)
+    db.commit()
+    return {"ropaStock": data.get("ropaStock"), "ropaEnt": data.get("ropaEnt"), "version": d.version}
+
+
+def _ropa_mov(st: dict, u: User, tipo: str, p: str, t: str, c: int, ref: str = "", motivo: str = ""):
+    st.setdefault("movs", []).append({"at": iso(now()), "by": u.nombre, "tipo": tipo, "p": p, "t": t, "c": c, "ref": ref, "motivo": motivo[:120]})
+    st["movs"] = st["movs"][-800:]
+
+
+def _int(v, lo: int, hi: int) -> int:
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Cantidad inválida")
+    if n < lo or n > hi:
+        raise HTTPException(400, "Cantidad fuera de rango")
+    return n
+
+
+@app.post("/api/ropa/stock")
+async def ropa_stock(request: Request, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not can_write(u, "indumentaria"):
+        raise HTTPException(403, "No tenés permiso para modificar Indumentaria")
+    body = json.loads(await request.body() or b"{}")
+    acc = body.get("accion")
+    d = _ropa_doc(db)
+    data = copy.deepcopy(d.data or {})
+    st = data.get("ropaStock") or {"prendas": [], "umbral": 10, "movs": []}
+    P = st.setdefault("prendas", [])
+    find = lambda name: next((x for x in P if x["p"] == name), None)
+    if acc == "importar":
+        nuevas = body.get("prendas") or []
+        if not isinstance(nuevas, list) or not nuevas:
+            raise HTTPException(400, "El Excel no trae prendas")
+        viejas = {x["p"]: x for x in P}
+        P2 = []
+        for x in nuevas[:200]:
+            name = str(x.get("p") or "").strip().upper()[:80]
+            tl = [str(t).strip().upper()[:20] for t in (x.get("orden") or [])][:40]
+            if not name or not tl:
+                continue
+            q = {t: _int((x.get("t") or {}).get(t, 0), 0, 1_000_000) for t in tl}
+            v = viejas.get(name) or {}
+            P2.append({"p": name, "g": int(x.get("g") or 0), "orden": tl, "t": q, "min": v.get("min")})
+        if not P2:
+            raise HTTPException(400, "El Excel no trae prendas con talles")
+        st["prendas"] = P2
+        st["file"] = str(body.get("file") or "")[:120]
+        st["at"], st["by"] = iso(now()), u.nombre
+        tot = sum(sum(x["t"].values()) for x in P2)
+        _ropa_mov(st, u, "importar", "", "", tot, st["file"], f"{len(P2)} prendas")
+        det = f"stock cargado desde {st['file']} ({len(P2)} prendas, {tot} unidades)"
+    elif acc == "ajuste":
+        name = str(body.get("p") or "").strip().upper()[:80]
+        t = str(body.get("t") or "").strip().upper()[:20]
+        c = _int(body.get("c"), -100_000, 100_000)
+        motivo = str(body.get("motivo") or "").strip()
+        if not name or not t or c == 0:
+            raise HTTPException(400, "Elegí prenda, talle y una cantidad distinta de cero")
+        x = find(name)
+        if x is None:
+            if c < 0:
+                raise HTTPException(400, "Esa prenda no está en el stock")
+            x = {"p": name, "g": 0, "orden": [], "t": {}, "min": None}
+            P.append(x)
+        if t not in x["t"]:
+            if c < 0:
+                raise HTTPException(400, "Ese talle no está en el stock")
+            x["orden"].append(t)
+            x["t"][t] = 0
+        if x["t"][t] + c < 0:
+            raise HTTPException(409, f"No alcanza: hay {x['t'][t]} de {name} talle {t}")
+        x["t"][t] += c
+        _ropa_mov(st, u, "ingreso" if c > 0 else "baja", name, t, c, "", motivo)
+        det = f"{'ingreso' if c > 0 else 'baja'} {abs(c)} {name} talle {t}" + (f" ({motivo})" if motivo else "")
+    elif acc == "minimo":
+        x = find(str(body.get("p") or "").strip().upper())
+        if x is None:
+            raise HTTPException(400, "Esa prenda no está en el stock")
+        m = body.get("min")
+        x["min"] = None if m in (None, "") else _int(m, 0, 100_000)
+        det = f"mínimo de {x['p']}: {x['min'] if x['min'] is not None else 'el general'}"
+    elif acc == "umbral":
+        st["umbral"] = _int(body.get("umbral"), 0, 100_000)
+        det = f"poco stock = {st['umbral']} o menos"
+    else:
+        raise HTTPException(400, "Acción desconocida")
+    data["ropaStock"] = st
+    return _ropa_guardar(db, d, data, u, "stock", det)
+
+
+@app.post("/api/ropa/entrega")
+async def ropa_entrega(request: Request, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not can_write(u, "indumentaria"):
+        raise HTTPException(403, "No tenés permiso para registrar entregas")
+    body = json.loads(await request.body() or b"{}")
+    nombre = str(body.get("nombre") or "").strip()[:80]
+    leg = re.sub(r"\D", "", str(body.get("leg") or ""))[:10].lstrip("0")
+    fecha = str(body.get("fecha") or "")[:10]
+    if not nombre:
+        raise HTTPException(400, "Elegí a quién se le entrega")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha):
+        raise HTTPException(400, "Fecha inválida")
+    d = _ropa_doc(db)
+    data = copy.deepcopy(d.data or {})
+    st = data.get("ropaStock") or {}
+    P = {x["p"]: x for x in st.get("prendas") or []}
+    pedido: dict[tuple, int] = {}
+    for it in (body.get("items") or [])[:30]:
+        k = (str(it.get("p") or "").strip().upper(), str(it.get("t") or "").strip().upper())
+        pedido[k] = pedido.get(k, 0) + _int(it.get("c", 1), 1, 50)
+    if not pedido:
+        raise HTTPException(400, "Agregá al menos una prenda")
+    faltan = []
+    for (p, t), c in pedido.items():
+        x = P.get(p)
+        if x is None or t not in x["t"]:
+            raise HTTPException(400, f"{p} talle {t} no está en el stock")
+        if x["t"][t] < c:
+            faltan.append(f"{p} talle {t} (hay {x['t'][t]}, pediste {c})")
+    if faltan:
+        raise HTTPException(409, "No alcanza el stock: " + "; ".join(faltan))
+    eid = secrets.token_hex(5)
+    for (p, t), c in pedido.items():
+        P[p]["t"][t] -= c
+        _ropa_mov(st, u, "entrega", p, t, -c, eid, nombre)
+    e = {"id": eid, "at": iso(now()), "by": u.nombre, "fecha": fecha, "leg": leg, "nombre": nombre,
+         "puesto": str(body.get("puesto") or "").strip()[:120], "sector": str(body.get("sector") or "").strip()[:60],
+         "items": [{"p": p, "t": t, "c": c} for (p, t), c in pedido.items()]}
+    data["ropaStock"] = st
+    data["ropaEnt"] = (data.get("ropaEnt") or []) + [e]
+    out = _ropa_guardar(db, d, data, u, "entrega", f"{nombre} ({leg or 's/legajo'}): " + ", ".join(f"{c} {p} {t}" for (p, t), c in pedido.items()))
+    out["entrega"] = e
+    return out
+
+
+@app.post("/api/ropa/anular")
+async def ropa_anular(request: Request, u: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not can_write(u, "indumentaria"):
+        raise HTTPException(403, "No tenés permiso para anular entregas")
+    body = json.loads(await request.body() or b"{}")
+    eid, motivo = str(body.get("id") or ""), str(body.get("motivo") or "").strip()[:160]
+    d = _ropa_doc(db)
+    data = copy.deepcopy(d.data or {})
+    E = data.get("ropaEnt") or []
+    e = next((x for x in E if x.get("id") == eid), None)
+    if e is None:
+        raise HTTPException(404, "No encontré esa entrega")
+    if e.get("anulada"):
+        raise HTTPException(409, "Esa entrega ya estaba anulada")
+    st = data.get("ropaStock") or {"prendas": []}
+    P = {x["p"]: x for x in st.get("prendas") or []}
+    for it in e["items"]:
+        x = P.get(it["p"])
+        if x is not None:
+            if it["t"] not in x["t"]:
+                x["orden"].append(it["t"])
+                x["t"][it["t"]] = 0
+            x["t"][it["t"]] += int(it["c"])
+            _ropa_mov(st, u, "anulacion", it["p"], it["t"], int(it["c"]), eid, motivo)
+    e["anulada"] = {"at": iso(now()), "by": u.nombre, "motivo": motivo}
+    data["ropaStock"], data["ropaEnt"] = st, E
+    return _ropa_guardar(db, d, data, u, "anular entrega", f"{e['nombre']} del {e['fecha']}" + (f" ({motivo})" if motivo else ""))
 
 
 @app.post("/api/comidas/cocina")

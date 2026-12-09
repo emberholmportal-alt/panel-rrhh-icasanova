@@ -26,15 +26,15 @@ const XMAS=(()=>{
   function medir(){ dpr=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
     sprites(); armarSuelo(); const n=Math.round(Math.min(80,Math.max(26,W*H/24000))); while(fl.length<n) fl.push(copo(true)); fl.length=n; }
   function copo(arriba){ const z=Math.random(), cristal=z>.5;
-    return {x:Math.random()*W,y:arriba?Math.random()*H:-12,r:cristal?2.6+(z-.5)*7:.8+z*1.6,cr:cristal,s:Math.floor(Math.random()*3),
-      v:.3+z*.7,a:cristal?.5+Math.random()*.35:.25+z*.4,o:Math.random()*6.28,w:.004+Math.random()*.01,g:Math.random()*6.28,gv:(Math.random()-.5)*.03}; }
+    return {x:Math.random()*W,y:arriba?Math.random()*H:-12,r:cristal?1.7+(z-.5)*3.2:.6+z*1.2,cr:cristal,s:Math.floor(Math.random()*3),
+      v:.3+z*.7,a:cristal?.32+Math.random()*.28:.18+z*.32,o:Math.random()*6.28,w:.004+Math.random()*.01,g:Math.random()*6.28,gv:(Math.random()-.5)*.03}; }
   function paso(t){ raf=requestAnimationFrame(paso); if(t-last<33) return; const dt=Math.min(3,(t-last)/16.7||1); last=t;
     ctx.clearRect(0,0,W,H);
     for(const f of fl){ f.o+=f.w*dt; f.y+=f.v*dt; f.x+=Math.sin(f.o)*.35*dt; f.g+=f.gv*dt;
       if(f.x<-8) f.x=W+8; else if(f.x>W+8) f.x=-8;
       const piso=H-(suelo[Math.round(f.x/SP)]||0);
       if(f.y>=piso-f.r*.3){ if(f.x>=0&&f.x<=W) posar(f.x,f.cr?1.4:.5); Object.assign(f,copo(false)); continue; }
-      if(f.cr){ const sz=f.r*2; ctx.save(); ctx.globalAlpha=f.a; ctx.translate(f.x,f.y); ctx.rotate(f.g); ctx.drawImage(SPR[f.s],-sz,-sz,sz*2,sz*2); ctx.restore(); }
+      if(f.cr){ const sz=f.r*1.3; ctx.save(); ctx.globalAlpha=f.a; ctx.translate(f.x,f.y); ctx.rotate(f.g); ctx.drawImage(SPR[f.s],-sz,-sz,sz*2,sz*2); ctx.restore(); }
       else { ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,6.283); ctx.fillStyle=`rgba(235,245,255,${f.a})`; ctx.fill(); } }
     dibujarSuelo(); }
   // gorrito de Papá Noel sobre la esquina del logo

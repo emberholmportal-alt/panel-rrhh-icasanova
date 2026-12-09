@@ -430,3 +430,44 @@ html.xmas .ticker{overflow:visible} html.xmas .tk-view{overflow:hidden}
 .brand .lg-chip{position:relative}
 .xmas-hat{position:absolute;left:-17px;top:-19px;transform:rotate(-24deg);pointer-events:none;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));z-index:2}
 html.xmas .xmas-hat{display:block}
+/* ---------- Indumentaria: stock y entregas ---------- */
+.rs-card{margin-bottom:16px}
+.rs-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.rs-umb{margin-left:auto;font-size:12.5px;color:var(--text2);display:flex;align-items:center;gap:6px}
+.rs-umb input{width:64px}
+.rs-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.rs-kpis>div{border:1px solid var(--stroke2);border-radius:12px;padding:10px 14px;background:rgba(255,255,255,.02)}
+.rs-kpis b{display:block;font-size:22px;font-family:var(--mono,monospace)} .rs-kpis span{font-size:12px;color:var(--text2)}
+.rs-kpis .bad b{color:#f87171} .rs-kpis .warn b{color:#fbbf24}
+.rs-alert{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.rs-alert>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rs-alert em{font-style:normal;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-right:4px}
+.rs-alert em.bad{color:#f87171} .rs-alert em.warn{color:#fbbf24}
+.rs-alert .chip,.rs-hist .chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;border:1px solid var(--stroke2);margin:1px 0}
+.rs-alert .chip.bad{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.1);cursor:pointer}
+.rs-alert .chip.warn{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.08);cursor:pointer}
+.rs-ok{color:#4ade80;font-size:13px;margin-bottom:12px}
+.rs-mat{border-collapse:collapse;width:100%;margin-bottom:12px;font-size:13px}
+.rs-mat th,.rs-mat td{border:1px solid var(--stroke2);padding:6px 8px;text-align:center;white-space:nowrap}
+.rs-mat thead th{font-size:11.5px;color:var(--text2);background:rgba(255,255,255,.03)}
+.rs-mat tbody th{text-align:left;font-weight:700}
+.rs-mat td.ok{color:#bbf7d0} .rs-mat td.poco{background:rgba(251,191,36,.14);color:#fde68a;font-weight:700} .rs-mat td.sin{background:rgba(248,113,113,.16);color:#fecaca;font-weight:700}
+.rs-mat td.na{color:var(--text3,#64748b)} .rs-mat td.tot{font-weight:800} .rs-mat td.ed{cursor:pointer} .rs-mat td.ed:hover{outline:2px solid rgba(94,234,212,.6);outline-offset:-2px}
+.rs-mat td.mn input{width:56px;padding:3px 6px;text-align:center}
+.rs-ent{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.rs-who{display:flex;gap:12px;align-items:center;margin:12px 0;padding:10px 12px;border:1px solid var(--stroke2);border-radius:12px;background:rgba(94,234,212,.04)}
+.rs-who b{display:block} .rs-who small{display:block;color:var(--text2);font-size:12px;margin-top:2px}
+.rs-av{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:none;border:2px solid rgba(94,234,212,.5);display:grid;place-items:center;font-size:14px}
+.rs-items{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.rs-it{display:grid;grid-template-columns:minmax(160px,2fr) minmax(150px,1.6fr) 76px auto;gap:8px;align-items:center}
+.rs-foot{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.rs-hist{width:100%;border-collapse:collapse;font-size:13px}
+.rs-hist th,.rs-hist td{padding:8px 10px;border-bottom:1px solid var(--stroke2);text-align:left;vertical-align:top}
+.rs-hist tr.anul td{opacity:.5} .rs-hist tr.anul td:nth-child(4){text-decoration:line-through}
+.rs-act{white-space:nowrap;text-align:right} .rs-act .btn{margin-left:4px}
+.rs-ficha{border:1px solid rgba(94,234,212,.35);border-radius:14px;padding:4px 14px 12px;margin:4px 0 14px;background:rgba(94,234,212,.03)}
+.rs-ficha .rs-who{border:0;background:none;padding:6px 0;margin:6px 0}
+.rs-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.rs-res>div{border:1px solid var(--stroke2);border-radius:10px;padding:8px 10px} .rs-res b{display:block;font-size:13px} .rs-res span{font-size:12.5px} .rs-res small{display:block;color:var(--text2);font-size:11.5px}
+.rs-sep{margin:26px 0 12px;padding-top:16px;border-top:1px dashed var(--stroke2)} .rs-sep h3{margin:0 0 4px} .rs-sep p{margin:0;color:var(--text2);font-size:13px}
+@media(max-width:700px){ .rs-kpis{grid-template-columns:repeat(2,1fr)} .rs-it{grid-template-columns:1fr 1fr} .rs-umb{margin-left:0} }

@@ -207,6 +207,14 @@ const SRVX=(()=>{
     if(r.log&&r.log.length) F.log=(F.log||[]).concat(r.log).slice(-500);
     F.at=r.at; ver.francos=r.version; snap.francos=JSON.stringify(pick(DB,S.MAP.francos));
     setSt('Guardado','ok'); return r; };
+  // indumentaria: stock y entregas se aplican en el servidor (con bloqueo) y vuelven ya descontados
+  S.ropa=async(accion,body)=>{
+    if(!canW('indumentaria')) throw new Error('No tenés permiso para modificar Indumentaria.');
+    if(pending){ clearTimeout(pending); pending=null; await flush(); }
+    const r=await api('POST','/api/ropa/'+accion,body||{});
+    DB.ropaStock=r.ropaStock; if(r.ropaEnt) DB.ropaEnt=r.ropaEnt;
+    ver.indumentaria=r.version; snap.indumentaria=JSON.stringify(pick(DB,S.MAP.indumentaria));
+    setSt('Guardado','ok'); return r; };
   // F3 guarda directo en el navegador: se detecta y se sube
   const _set=Storage.prototype.setItem;
   Storage.prototype.setItem=function(k,v){ _set.call(this,k,v); if(this===window.localStorage&&S.F3K.includes(k)){ lastDB=lastDB||DB; clearTimeout(pending); pending=setTimeout(flush,800); } };
