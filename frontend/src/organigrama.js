@@ -4,7 +4,7 @@
 // Organigrama: se carga el Excel del organigrama (turnos en la fila 1, sectores en la 2, niveles en la columna A)
 // y se dibuja prolijo, con la foto de cada persona (la de su legajo; si no está en la nómina, la que trae el organigrama).
 let FOTOS={v:0,set:new Set(),meta:{},puede:false,cargado:false};
-const ORG_NIV_ORD=['JEFE','RESPONSABLE','GERENTE','SUPERVISOR','COORDINADOR','LIDER','ENCARGADO'];
+const ORG_NIV_ORD=['JEFE','RESPONSABLE','GERENTE','SUPERVISOR','COORDINADOR','LIDER','ENCARGADO','AUXILIAR','TECNIC'];
 const orgSlug=s=>'org-'+normTxt(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 const fotoUrl=k=>FOTOS.set.has(String(k))?`/api/fotos/${encodeURIComponent(k)}?v=${FOTOS.v}`:'';
 function fotoInic(n){ const p=String(n||'').replace(/\(.*?\)/g,'').split(/[ ,]+/).filter(Boolean); return ((p[0]||'')[0]||'')+((p[1]||'')[0]||''); }
@@ -112,6 +112,9 @@ const orgTitulo=s=>String(s||'').toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu,(m
 const orgK=p=>normTxt(p.nombre).replace(/[^A-Z]/g,'')+'|'+normTxt(p.turno0||p.turno).replace(/[^A-Z]/g,'');
 // ajustes pedidos por RRHH: valen aunque el Excel no los traiga y se pueden pisar a mano desde la tarjeta
 const orgNk=n=>normTxt(n).replace(/[^A-Z]/g,'');
+// áreas de apoyo que no vienen en el Excel del depósito (pedido de RRHH)
+const ORG_AREAS=[{t:'RECURSOS HUMANOS',sectores:['Recursos Humanos','Inplant']},{t:'SEGURIDAD E HIGIENE',sectores:[]}];
+const orgTurnosAll=O=>O.turnos.concat(ORG_AREAS.filter(a=>!O.turnos.some(t=>normTxt(t.t)===normTxt(a.t))));
 function orgDefaults(O,L){
   const coord=O.niveles.find(n=>/COORD/.test(normTxt(n))); if(!coord) return L;
   const tM=O.turnos.find(t=>/MANANA/.test(normTxt(t.t).replace(/Ñ/g,'N')));
@@ -120,6 +123,16 @@ function orgDefaults(O,L){
   L=L.map(p=>{ if(es(p,'FRANCO','FALCON')) return Object.assign({},p,{nivel:coord});
     if(es(p,'WALTER','CHAPARRO')&&tM&&p.turno===tM.t) return Object.assign({},p,{nivel:coord,nota:'Refrigerados'});
     return p; });
+  const jefe=O.niveles.find(n=>/JEFE|RESPONS/.test(normTxt(n)))||'Jefe/Responsable', sup=O.niveles.find(n=>/SUPERV/.test(normTxt(n)))||'Supervisores';
+  const ya=(a,b)=>L.some(p=>{ const k=orgNk(p.nombre); return k.includes(a)&&k.includes(b); });
+  [['Joaquín Oliva','OLIVA','JOAQUIN',sup,'RECURSOS HUMANOS','Recursos Humanos','','211945'],
+   ['Ariel Flores Valdez','FLORES','ARIEL',coord,'RECURSOS HUMANOS','Recursos Humanos','','230023'],
+   ['Guadalupe Maamari','MAAMARI','GUADALUPE',coord,'RECURSOS HUMANOS','Recursos Humanos','Selección','236611'],
+   ['Rubén Campos','CAMPOS','RUBEN',coord,'RECURSOS HUMANOS','Inplant','Inplant','232456'],
+   ['Gabriel De Masi','MASI','GABRIEL',jefe,'SEGURIDAD E HIGIENE','','',''],
+   ['Diego Stein','STEIN','DIEGO',sup,'SEGURIDAD E HIGIENE','','',''],
+   ['Aylén Vivone','VIVONE','AYLEN','Auxiliares','SEGURIDAD E HIGIENE','','','236065']]
+   .forEach(([nombre,a,b,nivel,turno,sector,nota,leg])=>{ if(!ya(a,b)) L.push({id:'def-'+orgNk(nombre).toLowerCase(),nombre,nota,nivel,turno,sector,leg,foto:leg,externo:!leg}); });
   if(tM&&!L.some(p=>orgNk(p.nombre).includes('PENNACINO'))) L.push({id:'def-pennacino',nombre:'Sergio Pennacino',nota:'Congelados',nivel:coord,turno:tM.t,sector:secDe(tM,/CONGEL/)||secDe(tM,/REFRI/),leg:'199125',foto:'199125'});
   return L;
 }
@@ -127,7 +140,7 @@ function orgPersonas(){ const O=DB.org; if(!O) return []; const ov=O.ov||{};
   const base=orgDefaults(O,O.personas.concat(O.add||[]));
   return base.map(p=>{ const o=ov[orgK(p)]; if(!o) return p; if(o.quitar) return null;
     const q=Object.assign({},p,{turno0:p.turno},o); if(o.leg!=null&&o.leg!==p.leg) q.foto=o.leg||p.foto; return q; }).filter(Boolean); }
-const orgNiveles=O=>[...new Set(O.niveles)].sort((a,b)=>{ const i=x=>{ const n=normTxt(x); const k=ORG_NIV_ORD.findIndex(w=>n.includes(w)); return k<0?99:k; }; return i(a)-i(b); });
+const orgNiveles=O=>[...new Set(O.niveles.concat(orgDefaults(O,[]).map(p=>p.nivel),(O.add||[]).map(p=>p.nivel)))].sort((a,b)=>{ const i=x=>{ const n=normTxt(x); const k=ORG_NIV_ORD.findIndex(w=>n.includes(w)); return k<0?99:k; }; return i(a)-i(b); });
 function renderOrg(){
   const el=$('#org-body'); if(!el) return;
   const O=DB.org, ed=canEditMod('organigrama');
@@ -141,41 +154,43 @@ function renderOrg(){
   const niv=orgNiveles(O), P0=orgPersonas();
   const card=p=>`<div class="org-card${p.leg?'':' ext'}${ed?' ed':''}" data-orgk="${esc(orgK(p))}" title="${esc(p.nombre)}${p.leg?' · legajo '+p.leg:''}">${fotoAv(p.foto,p.nombre,'org-av')}
       <div class="org-tx"><b>${esc(orgTitulo(p.nombre))}</b>${p.nota?`<small class="org-nota">${esc(p.nota)}</small>`:''}${p.leg?`<small>Leg. ${esc(p.leg)}</small>`:/carrefour/i.test(p.nota)?'':'<small>Sin legajo</small>'}</div></div>`;
-  // cada turno es un bloque y cada sector una columna con sus niveles (jefe → supervisores → coordinadores)
-  const bloques=O.turnos.map(t=>{ const P=P0.filter(p=>p.turno===t.t); if(!P.length) return '';
-    const secs=t.sectores.slice(); const gen=P.filter(p=>!p.sector||!secs.includes(p.sector));
+  // cada turno/área es un bloque; cada sector una columna. Los niveles van en la misma fila en todas las columnas del bloque
+  const bloques=orgTurnosAll(O).map(t=>{ const P=P0.filter(p=>p.turno===t.t); if(!P.length) return '';
+    const secs=(t.sectores||[]).slice(); const gen=P.filter(p=>!p.sector||!secs.includes(p.sector));
     const colsS=(gen.length?[{s:'',L:gen}]:[]).concat(secs.map(s=>({s,L:P.filter(p=>p.sector===s)}))).filter(c=>c.L.length);
-    return `<section class="org-blk"><header class="org-th">${esc(orgTitulo(t.t))}</header><div class="org-cols">${colsS.map(c=>`<div class="org-scol">
-        ${secs.length?`<div class="org-sh${c.s?'':' gen'}">${esc(c.s||'General')}</div>`:''}
-        ${niv.map(n=>{ const L=c.L.filter(p=>p.nivel===n); return L.length?`<div class="org-niv"><div class="org-nl">${esc(orgTitulo(n))}</div><div class="org-cards">${L.map(card).join('')}</div></div>`:''; }).filter(Boolean).join('<div class="org-link"></div>')}
-      </div>`).join('')}</div></section>`; }).join('');
+    const nivB=niv.filter(n=>P.some(p=>p.nivel===n)), cab=secs.length?1:0;
+    return `<section class="org-blk"><header class="org-th">${esc(orgTitulo(t.t).replace(/ (E|Y|De|Del) /g,m=>m.toLowerCase()))}</header><div class="org-cols" style="grid-template-columns:repeat(${colsS.length},240px);grid-template-rows:repeat(${nivB.length+cab},auto)">${colsS.map(c=>{ let hay=false;
+      return `<div class="org-scol" style="grid-row:1 / span ${nivB.length+cab}">${cab?`<div class="org-sh${c.s?'':' gen'}">${esc(c.s||'General')}</div>`:''}
+        ${nivB.map(n=>{ const L=c.L.filter(p=>p.nivel===n); if(!L.length) return '<div class="org-niv vacio"></div>'; const link=hay; hay=true;
+          return `<div class="org-niv">${link?'<div class="org-link"></div>':''}<div class="org-nl">${esc(orgTitulo(n))}</div><div class="org-cards">${L.map(card).join('')}</div></div>`; }).join('')}
+      </div>`; }).join('')}</div></section>`; }).join('');
   el.innerHTML=cab+`<div class="org-wrap">${bloques}</div><div id="org-dlg"></div>`;
 }
 function orgEditar(k){
   const O=DB.org, p=orgPersonas().find(x=>orgK(x)===k); if(!p) return;
-  const t0=O.turnos.find(t=>t.t===p.turno)||O.turnos[0];
+  const TT=orgTurnosAll(O), t0=TT.find(t=>t.t===p.turno)||TT[0];
   const opt=(v,t,sel)=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(t)}</option>`;
   $('#org-dlg').innerHTML=`<div class="org-modal"><div class="org-mbox"><b>${esc(orgTitulo(p.nombre))}</b>
     <label>Nivel<select id="org-e-niv">${orgNiveles(O).map(n=>opt(n,orgTitulo(n),p.nivel)).join('')}</select></label>
-    <label>Turno<select id="org-e-tur">${O.turnos.map(t=>opt(t.t,orgTitulo(t.t),p.turno)).join('')}</select></label>
+    <label>Turno / área<select id="org-e-tur">${TT.map(t=>opt(t.t,orgTitulo(t.t),p.turno)).join('')}</select></label>
     <label>Sector<select id="org-e-sec">${opt('','General',p.sector)}${(t0.sectores||[]).map(s=>opt(s,s,p.sector)).join('')}</select></label>
     <label>Legajo<input type="text" id="org-e-leg" value="${esc(p.leg||'')}" placeholder="vacío si no está en la nómina"></label>
     <label>Nota<input type="text" id="org-e-nota" value="${esc(p.nota||'')}" placeholder="ej. Congelados, Carrefour"></label>
     <div class="org-mbtn"><button class="btn primary sm" data-orgsave="${esc(k)}">Guardar</button><button class="btn ghost sm" data-orgquitar="${esc(k)}">Quitar del organigrama</button><button class="btn ghost sm" id="org-e-x">Cancelar</button></div></div></div>`;
-  $('#org-e-tur').onchange=e=>{ const t=O.turnos.find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General','')+((t&&t.sectores)||[]).map(s=>opt(s,s,'')).join(''); };
+  $('#org-e-tur').onchange=e=>{ const t=orgTurnosAll(O).find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General','')+((t&&t.sectores)||[]).map(s=>opt(s,s,'')).join(''); };
 }
 function orgAlta(){
-  const O=DB.org, t0=O.turnos[0]||{sectores:[]};
+  const O=DB.org, TT=orgTurnosAll(O), t0=TT[0]||{sectores:[]};
   const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
   $('#org-dlg').innerHTML=`<div class="org-modal"><div class="org-mbox"><b>Agregar persona al organigrama</b>
     <label>Apellido y nombre<input type="text" id="org-a-nom" placeholder="ej. Sergio Pennacino"></label>
     <label>Nivel<select id="org-e-niv">${orgNiveles(O).map(n=>opt(n,orgTitulo(n))).join('')}</select></label>
-    <label>Turno<select id="org-e-tur">${O.turnos.map(t=>opt(t.t,orgTitulo(t.t))).join('')}</select></label>
+    <label>Turno / área<select id="org-e-tur">${TT.map(t=>opt(t.t,orgTitulo(t.t))).join('')}</select></label>
     <label>Sector<select id="org-e-sec">${opt('','General')}${(t0.sectores||[]).map(s=>opt(s,s)).join('')}</select></label>
     <label>Legajo<input type="text" id="org-e-leg" placeholder="se busca solo por el nombre si lo dejás vacío"></label>
     <label>Nota<input type="text" id="org-e-nota" placeholder="ej. Congelados"></label>
     <div class="org-mbtn"><button class="btn primary sm" id="org-a-ok">Agregar</button><button class="btn ghost sm" id="org-e-x">Cancelar</button></div></div></div>`;
-  $('#org-e-tur').onchange=e=>{ const t=O.turnos.find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General')+((t&&t.sectores)||[]).map(s=>opt(s,s)).join(''); };
+  $('#org-e-tur').onchange=e=>{ const t=TT.find(x=>x.t===e.target.value); $('#org-e-sec').innerHTML=opt('','General')+((t&&t.sectores)||[]).map(s=>opt(s,s)).join(''); };
 }
 async function orgAgregar(){
   const nombre=$('#org-a-nom').value.replace(/\s+/g,' ').trim(); if(!nombre){ App.toast('Escribí el nombre',true); return; }
