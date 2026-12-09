@@ -64,7 +64,7 @@ function renderVacsol(){
   $('#vs-form').hidden=!VS.pide; $('#vs-xls').style.display=VS.aprueba?'':'none';
   $('#vs-tit').textContent=VS.aprueba?'Cargar vacaciones y pedidos':VS.pide?'Pedir vacaciones':'Pedidos de vacaciones';
   { const m=$('#vs-mail'); if(m) m.hidden=!!VS.aprueba; }   // aviso del correo: para quienes piden, no para RRHH
-  $('#vs-sub').textContent=VS.aprueba?'Lo que cargás acá queda aprobado. Los pedidos de coordinadores esperan tu aprobación.':VS.pide?`Empiezan un lunes (o martes si el lunes es feriado), con al menos ${VS_ANT} días de anticipación (desde el ${dmy(vsMin())}). RRHH lo aprueba o lo rechaza.`:'Vacaciones aprobadas por RRHH.';
+  $('#vs-sub').textContent=VS.aprueba?'Lo que cargás acá queda aprobado. Los pedidos de coordinadores esperan tu aprobación.':VS.pide?`Empiezan un lunes (o el primer día hábil de la semana si el lunes es feriado), con al menos ${VS_ANT} días de anticipación (desde el ${dmy(vsMin())}). RRHH lo aprueba o lo rechaza.`:'Vacaciones aprobadas por RRHH.';
   $('#vs-go').textContent=VS.aprueba?'Cargar vacaciones':'Enviar a RRHH';
   $('#vs-d').min=''; $('#vs-h').min='';
   if(VS.pide){ const E=vsEmps(); $('#vs-emps').innerHTML=E.map(e=>`<option value="${esc(e.nombre+' · '+e.leg)}">${esc([e.sector,e.turno].filter(Boolean).join(' · '))}</option>`).join(''); vsCalc(); }
@@ -81,19 +81,23 @@ function renderVacsol(){
       return `<tr><td><b>${esc(x.nombre)}</b><span>${esc([x.legajo,x.sector,x.turno].filter(Boolean).join(' · '))}</span></td>
         <td><b>${dmy(x.desde)} al ${dmy(x.hasta)}</b><span>${x.dias} día(s)${x.obs?' · '+esc(x.obs):''}</span></td>
         <td>${esc(x.by)}<span>${fmtAt(x.at)}</span></td>
-        <td><em class="vs-e ${x.estado}">${x.directa&&x.estado==='aprobada'?'Cargada por RRHH':(VS_EST[x.estado]||x.estado)}</em>${x.fuera_plazo?'<em class="vs-e vs-fp" title="Se cargó sin los 15 días de anticipación">Fuera de plazo</em>':''}${x.fuera_dia?'<em class="vs-e vs-fp" title="No empieza un lunes">No empieza lunes</em>':''}${x.rby?`<span>${esc(x.rby)} · ${fmtAt(x.rat)}</span>`:''}${x.motivo?`<span>Motivo: ${esc(x.motivo)}</span>`:''}</td>
+        <td><em class="vs-e ${x.estado}">${x.directa&&x.estado==='aprobada'?'Cargada por RRHH':(VS_EST[x.estado]||x.estado)}</em>${x.fuera_plazo?'<em class="vs-e vs-fp" title="Se cargó sin los 15 días de anticipación">Fuera de plazo</em>':''}${x.fuera_dia?'<em class="vs-e vs-fp" title="No empieza un lunes ni el primer día hábil de la semana">No empieza lunes</em>':''}${x.rby?`<span>${esc(x.rby)} · ${fmtAt(x.rat)}</span>`:''}${x.motivo?`<span>Motivo: ${esc(x.motivo)}</span>`:''}</td>
         <td class="vs-acc">${acc}</td></tr>`; }).join('')}</tbody></table>`
     :`<div class="empty">${VS.f==='pend'?'No hay pedidos pendientes.':'No hay solicitudes en esta lista.'}</div>`;
   vsBadge();
 }
-// reglas: salida un lunes (o martes si el lunes es feriado) y 15 días de anticipación
-const vsInicioOk=(d,sector)=>{ if(/MANTENIM/i.test(sector||'')) return true; const w=dObj(d).getDay(); return w===1||(w===2&&!!cxFer(addD(d,-1))); };
-const VS_REGLA=`Las vacaciones tienen que empezar <b>un lunes</b> (o el martes, si el lunes es feriado) y pedirse con <b>al menos ${VS_ANT} días de anticipación</b>. Toda solicitud queda pendiente hasta que RRHH la apruebe.`;
+// reglas: salida un lunes (o el primer día hábil de esa semana si el lunes es feriado) y 15 días de anticipación
+// lunes, o el primer día hábil de esa semana si el lunes (y los siguientes) son feriado: carnaval lunes y martes → miércoles
+const vsInicioOk=(d,sector)=>{ if(/MANTENIM/i.test(sector||'')) return true; const w=dObj(d).getDay(); if(w===1) return true;
+  if(w<2||w>5||cxFer(d)) return false; for(let k=1;k<w;k++) if(!cxFer(addD(d,-k))) return false; return true; };
+// día válido para salir en la semana de d (para sugerirlo cuando eligen mal)
+const vsInicioSem=d=>{ const w=dObj(d).getDay(), lu=addD(d,-((w+6)%7)); let x=lu; for(let k=0;k<5&&cxFer(x);k++) x=addD(x,1); return x; };
+const VS_REGLA=`Las vacaciones tienen que empezar <b>un lunes</b> (o el primer día hábil de esa semana, si el lunes es feriado) y pedirse con <b>al menos ${VS_ANT} días de anticipación</b>. Toda solicitud queda pendiente hasta que RRHH la apruebe.`;
 function vsEmpSel(){ const m=$('#vs-emp').value.trim().match(/·\s*(\S+)\s*$/); return m?vsEmps().find(x=>x.leg===m[1]):null; }
 function vsProblemas(d){
   const e=vsEmpSel(), P=[];
   if(d&&d<vsMin()) P.push(`la salida tendría que ser desde el <b>${dmy(vsMin())}</b>`);
-  if(d&&!vsInicioOk(d,e&&e.sector)) P.push(`el ${dmy(d)} es <b>${DOWL[dObj(d).getDay()]}</b>, no lunes`);
+  if(d&&!vsInicioOk(d,e&&e.sector)) { const ok=vsInicioSem(d); P.push(`el ${dmy(d)} es <b>${DOWL[dObj(d).getDay()]}</b>: esa semana la salida es el <b>${DOWL[dObj(ok).getDay()]} ${dmy(ok)}</b>${dObj(ok).getDay()!==1?' (el lunes es feriado)':''}`); }
   return P;
 }
 function vsCalc(){ const d=$('#vs-d').value, h=$('#vs-h').value, n=vsDias(d,h), P=vsProblemas(d);

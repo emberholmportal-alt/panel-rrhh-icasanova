@@ -597,18 +597,21 @@ def sync(request: Request, st: str | None = None, u: User = Depends(current_user
 # ------------------------------------------------------------------ solicitudes de vacaciones
 # Coordinadores y supervisores cargan el pedido; RRHH (administrador o quien edita Vacaciones) lo aprueba o rechaza.
 VS_ANTICIPO = 15   # días mínimos de anticipación para pedir vacaciones
-VS_REGLAS = (f"las vacaciones tienen que empezar un lunes (o el martes, si el lunes es feriado) y pedirse con al menos "
+VS_REGLAS = (f"las vacaciones tienen que empezar un lunes (o el primer día hábil de esa semana, si el lunes es feriado) y pedirse con al menos "
              f"{VS_ANTICIPO} días de anticipación. Toda solicitud queda pendiente hasta que RRHH la apruebe.")
 
 
 def vs_inicio_ok(desde: str, sector: str) -> bool:
-    """Lunes, o martes si el lunes es feriado. El personal de mantenimiento puede empezar cualquier día."""
+    """Lunes, o el primer día hábil de esa semana si el lunes (y los días siguientes) son feriado. El personal de mantenimiento puede empezar cualquier día."""
     if "MANTENIM" in sector.upper():
         return True
     d = datetime.fromisoformat(desde).date()
     if d.weekday() == 0:
         return True
-    return d.weekday() == 1 and (d - timedelta(days=1)).isoformat() in FERIADOS
+    # el primer día hábil de la semana: todos los días desde el lunes hasta el anterior son feriados (ej. carnaval lunes y martes → miércoles)
+    if d.weekday() > 4 or d.isoformat() in FERIADOS:
+        return False
+    return all((d - timedelta(days=k)).isoformat() in FERIADOS for k in range(1, d.weekday() + 1))
 
 
 def vs_aprueba(u: User) -> bool:
@@ -734,7 +737,7 @@ async def vacsol_nueva(request: Request, u: User = Depends(current_user), db: Se
     minimo = hoy_ar + timedelta(days=VS_ANTICIPO)
     fuera = datetime.fromisoformat(desde).date() < minimo
     dia_mal = not vs_inicio_ok(desde, str(b.get("sector") or ""))
-    # reglas: 15 días de anticipación y salida un lunes (o martes si el lunes es feriado).
+    # reglas: 15 días de anticipación y salida un lunes (o el primer día hábil de esa semana si el lunes es feriado).
     # Se niega; solo RRHH puede cargarla igual, confirmándolo expresamente.
     if (fuera or dia_mal) and not (directa and b.get("forzar") is True):
         raise HTTPException(400, "Denegado: " + VS_REGLAS)

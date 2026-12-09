@@ -1,4 +1,4 @@
-"""Feriados nacionales (los mismos que usa el panel). Sirven para validar que las vacaciones empiecen un lunes, o el martes si el lunes es feriado."""
+"""Feriados nacionales (los mismos que usa el panel). Sirven para validar que las vacaciones empiecen un lunes, o el primer día hábil de esa semana si el lunes es feriado."""
 FERIADOS = {
     "2026-01-01",
     "2026-02-16",
