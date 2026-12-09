@@ -508,7 +508,7 @@ const GRIS=(()=>{
     const out=[];
     const pre=sel=>sel.split(',').map(x=>{ x=x.trim(); if(!x) return x; if(/^:root\b/.test(x)) return x.replace(':root','html.gris'); if(/^html\b/.test(x)) return x.replace(/^html/,'html.gris'); if(/^body\b/.test(x)) return 'html.gris '+x; return 'html.gris '+x; }).join(',');
     const rules=(list,wrap)=>{ for(const r of list){
-        if(r.type===1){ if(/html\.gris|#lock|#previewBody|\.sheet\b|#intro|\.ibox|\.pz-(card|ed|sw|pick|txt|cap|c\b|nw|pin|img|cv|board|frame|wrap|stage|tack|hint|tray|tm)|lg-chip|gris-sw/.test(r.selectorText)) continue;
+        if(r.type===1){ if(/html\.gris|#lock|#previewBody|\.sheet\b|#intro|\.ibox|\.pz-(card|ed|sw|pick|txt|cap|c\b|nw|pin|img|cv|board|frame|wrap|stage|tack|hint|tray|tm)|lg-chip|gris-sw|xmas/.test(r.selectorText)) continue;
           const d=[]; for(let i=0;i<r.style.length;i++){ const p=r.style[i], v=r.style.getPropertyValue(p); if(!v) continue; RX.lastIndex=0; if(!RX.test(v)) continue; RX.lastIndex=0;
             d.push(`${p}:${mapVal(v,kindOf(p))}${r.style.getPropertyPriority(p)?' !important':''}`); }
           if(d.length) out.push(wrap(`${pre(r.selectorText)}{${d.join(';')}}`)); }
