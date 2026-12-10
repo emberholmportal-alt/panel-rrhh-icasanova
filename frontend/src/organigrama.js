@@ -4,7 +4,7 @@
 // Organigrama: se carga el Excel del organigrama (turnos en la fila 1, sectores en la 2, niveles en la columna A)
 // y se dibuja prolijo, con la foto de cada persona (la de su legajo; si no está en la nómina, la que trae el organigrama).
 let FOTOS={v:0,set:new Set(),meta:{},puede:false,cargado:false};
-const ORG_NIV_ORD=['JEFE','RESPONSABLE','GERENTE','SUPERVISOR','COORDINADOR','LIDER','ENCARGADO','AUXILIAR','TECNIC'];
+const ORG_NIV_ORD=['JEFE','RESPONSABLE','GERENTE','SUPERVISOR','COORDINADOR','SELECCION','LIDER','ENCARGADO','AUXILIAR','TECNIC'];
 const orgSlug=s=>'org-'+normTxt(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 const fotoUrl=k=>FOTOS.set.has(String(k))?`/api/fotos/${encodeURIComponent(k)}?v=${FOTOS.v}`:'';
 function fotoInic(n){ const p=String(n||'').replace(/\(.*?\)/g,'').split(/[ ,]+/).filter(Boolean); return ((p[0]||'')[0]||'')+((p[1]||'')[0]||''); }
@@ -127,7 +127,7 @@ function orgDefaults(O,L){
   const ya=(a,b)=>L.some(p=>{ const k=orgNk(p.nombre); return k.includes(a)&&k.includes(b); });
   [['Joaquín Oliva','OLIVA','JOAQUIN',sup,'RECURSOS HUMANOS','Recursos Humanos','','211945'],
    ['Ariel Flores Valdez','FLORES','ARIEL',coord,'RECURSOS HUMANOS','Recursos Humanos','','230023'],
-   ['Guadalupe Maamari','MAAMARI','GUADALUPE',coord,'RECURSOS HUMANOS','Recursos Humanos','Selección','236611'],
+   ['Guadalupe Maamari','MAAMARI','GUADALUPE','Selección','RECURSOS HUMANOS','Recursos Humanos','','236611'],
    ['Rubén Campos','CAMPOS','RUBEN',coord,'RECURSOS HUMANOS','Inplant','','232456','GLD/Carrefour'],
    ['Gabriel De Masi','MASI','GABRIEL',jefe,'SEGURIDAD E HIGIENE','','',''],
    ['Diego Stein','STEIN','DIEGO',sup,'SEGURIDAD E HIGIENE','','',''],

@@ -54,11 +54,13 @@ USUARIOS = [
     ("scampos", "Campos, Sergio", "coordinador", "$2b$12$uDBVakoI1Mrd.d5iTRXQn.VcYKIWDqaG3xhriJk6jc6yzpLvy9N3m"),
     # alta 24/11/2026
     ("lgonzalez", "Gonzalez, Leonardo", "coordinador", "$2b$12$KaqozXOui8i1R2gqxazFBOv.gnuHEy0Zq8BQfpjWzxhuMWtJhSM9u"),
+    # alta 10/12/2026
+    ("spennacino", "Pennacino, Sergio", "coordinador", "$2b$12$ouJyRLNGjJWWX2nrtISEgOyTmBuaDjiGOjJVLOAt7j25KjRpGISte"),
 ]
 
 
 # Cambios de permisos para usuarios que ya existen (se aplican una sola vez, en orden).
-COORDINADORES = ["wchaparro", "jovalles", "mleiva", "jalbarracin", "cdiarte", "ploiacono", "psilva", "hsalinas", "scampos", "lgonzalez"]
+COORDINADORES = ["wchaparro", "jovalles", "mleiva", "jalbarracin", "cdiarte", "ploiacono", "psilva", "hsalinas", "scampos", "lgonzalez", "spennacino"]
 MIGRACIONES = [
     ("2026-11-16-vacaciones", [
         # coordinadores: ven vacaciones y cumpleaños sin descargar ni modificar
