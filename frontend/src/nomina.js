@@ -75,6 +75,8 @@ async function loadNomina(files){
   if(err.length) App.toast(`No reconocí: ${err.join(', ')}. Necesita columnas Legajo y Apellido/Nombre, o el export de Movimientos.`,true);
 }
 // nómina con sector y turno completados desde el plan de francos cuando falten
+// nombres mal escritos en el origen (reloj / planillas): se muestran corregidos
+const NM_NOMBRE_FIX={'181572':'QUINTEROS, CLAUDIO GUILLERMO'};
 function nmRows(){
   const N=DB.nomina; if(!N||!N.emps) return [];
   const fr={}; try{ FRE().forEach(e=>{ if(e.legajo) fr[nmLeg(e.legajo)]=e; }); }catch(e){}
@@ -92,7 +94,7 @@ function nmRows(){
   return Object.values(base).filter(e=>!(e.egreso&&e.egreso<hoyI)).map(e=>{ const f=fr[e.leg]||{};
     let tipo=e.tipoF||e.tipo||(f.legajo?'EV':'');
     if(tipo==='EV'&&(NM_COORD.has(e.leg)||/COORDINAD/.test(e.sector||'')||/COORDINAD/.test(normTxt(f.sector||'')))) tipo='FC';   // coordinadores eventuales cuentan como fuera de convenio
-    return {leg:e.leg,nombre:e.nombre||f.nombre||'',tipo,sector:e.sector||normTxt(f.sector)||'SIN SECTOR',turno:e.turno||normTxt(f.turno)||'SIN TURNO',ingreso:e.ingreso||f.ingreso||''}; })
+    return {leg:e.leg,nombre:NM_NOMBRE_FIX[e.leg]||e.nombre||f.nombre||'',tipo,sector:e.sector||normTxt(f.sector)||'SIN SECTOR',turno:e.turno||normTxt(f.turno)||'SIN TURNO',ingreso:e.ingreso||f.ingreso||''}; })
     .sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
 }
 let nmState={tipos:[],sectores:[],turnos:[],q:'',frio:false};

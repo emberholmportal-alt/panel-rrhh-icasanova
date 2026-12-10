@@ -121,6 +121,7 @@ function orgDefaults(O,L){
   const secDe=(t,re)=>t&&(t.sectores||[]).find(x=>re.test(normTxt(x)))||'';
   const es=(p,a,b)=>{ const k=orgNk(p.nombre); return k===a+b||k===b+a; };
   L=L.map(p=>{ if(es(p,'FRANCO','FALCON')) return Object.assign({},p,{nivel:coord});
+    if(es(p,'CLAUDIO','QUINTERO')) return Object.assign({},p,{nombre:'Claudio Quinteros',leg:p.leg||'181572',foto:p.foto||'181572'});   // el apellido es Quinteros
     if(es(p,'WALTER','CHAPARRO')&&tM&&p.turno===tM.t) return Object.assign({},p,{nivel:coord,nota:'Refrigerados'});
     return p; });
   const jefe=O.niveles.find(n=>/JEFE|RESPONS/.test(normTxt(n)))||'Jefe/Responsable', sup=O.niveles.find(n=>/SUPERV/.test(normTxt(n)))||'Supervisores';
