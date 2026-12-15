@@ -66,6 +66,8 @@ async function loadNomina(files){
       for(const sn of wb.SheetNames){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:false});
         const c=nmCuilParse(rows); if(c&&(!cu||Object.keys(c.cuil).length>Object.keys(cu.cuil).length)) cu=c;
         const p=nmParse(rows,f.name); if(p&&(!got||Object.keys(p.emps).length>Object.keys(got.emps).length)) got=p; }
+      if(cu&&cu.soloCuil){   // si esta planilla ya se había subido como nómina común (versión anterior), se deshace el tipo que le puso a cada uno
+        Object.values(N.emps||{}).forEach(e=>{ if(e.src===f.name){ delete e.tipoF; if(N.roster) e.src='reloj'; } }); }
       if(cu){ N.cuil=Object.assign({},N.cuil||{},cu.cuil); N.cuilFile={file:f.name,at:new Date().toISOString(),n:Object.keys(cu.cuil).length};
         // una planilla que solo trae legajo, nombre y CUIL no toca quién está ni el tipo de cada uno
         if(cu.soloCuil){ N.files=(N.files||[]).filter(x=>x.file!==f.name).concat({file:f.name,at:new Date().toISOString(),desc:`${Object.keys(cu.cuil).length} CUIL`,roster:false}).slice(-12); ok++; continue; } }
@@ -109,7 +111,7 @@ function nmRows(){
       if(!e) base[l]={leg:l,nombre:a.nombre,tipo:'EV',sector:ok(a.tarea)?normTxt(a.tarea):'',turno:ok(a.turno)?normTxt(a.turno):'',ingreso:a.ingreso||'',src:'eventuales'};
       else { const x={}; if(!e.sector&&ok(a.tarea)) x.sector=normTxt(a.tarea); if(!(e.tipoF||e.tipo)) x.tipo='EV'; if(Object.keys(x).length) base[l]=Object.assign({},e,x); } } } }catch(err){ console.warn('nómina/eventuales',err); }
   return Object.values(base).filter(e=>!(e.egreso&&e.egreso<hoyI)).map(e=>{ const f=fr[e.leg]||{};
-    let tipo=e.tipoF||e.tipo||(f.legajo?'EV':'');
+    let tipo=(/cuil/i.test(e.src||'')?'':e.tipoF)||e.tipo||(f.legajo?'EV':'');
     if(tipo==='EV'&&(NM_COORD.has(e.leg)||/COORDINAD/.test(e.sector||'')||/COORDINAD/.test(normTxt(f.sector||'')))) tipo='FC';   // coordinadores eventuales cuentan como fuera de convenio
     return {leg:e.leg,nombre:NM_NOMBRE_FIX[e.leg]||e.nombre||f.nombre||'',tipo,sector:e.sector||normTxt(f.sector)||'SIN SECTOR',turno:e.turno||normTxt(f.turno)||'SIN TURNO',ingreso:e.ingreso||f.ingreso||''}; })
     .sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
@@ -224,10 +226,13 @@ function hookNomina(){
   z.addEventListener('drop',e=>{ const f=[...e.dataTransfer.files]; if(f.length) loadNomina(f); });
   $('#nm-xls').onclick=nmExcel; $('#nm-rep').onclick=nmInforme;
   $('#nm-del').onclick=async()=>{ if(!confirm('¿Vaciar la nómina cargada?')) return; DB.nomina=null; await persist(); renderNomina(); App.toast('Nómina vaciada'); };
-  let qt; $('#nm-q').oninput=e=>{ clearTimeout(qt); const v=e.target.value, m=v.match(/·\s*(\d+)\s*$/); qt=setTimeout(()=>{ nmState.q=m?m[1]:v; renderNomina(); },m?0:200); };
+  // dos buscadores (arriba, en los filtros, y en el Detalle): escriben lo mismo
+  let qt; const nmBuscar=e=>{ clearTimeout(qt); const v=e.target.value, m=v.match(/·\s*(\d+)\s*$/); ['#nm-q','#nm-q2'].forEach(id=>{ const x=$(id); if(x&&x!==e.target) x.value=v; });
+    qt=setTimeout(()=>{ nmState.q=m?m[1]:v; renderNomina(); },m?0:200); };
+  $('#nm-q').oninput=nmBuscar; if($('#nm-q2')) $('#nm-q2').oninput=nmBuscar;
   document.addEventListener('click',async e=>{ if(!e.target.closest('#v-nomina')) return;
     const kk=e.target.closest('[data-nmk]'); if(kk){ const k=kk.dataset.nmk;
-      if(k==='all'){ Object.assign(nmState,{tipos:[],sectores:[],turnos:[],q:'',frio:false}); const q=$('#nm-q'); if(q) q.value=''; }
+      if(k==='all'){ Object.assign(nmState,{tipos:[],sectores:[],turnos:[],q:'',frio:false}); ['#nm-q','#nm-q2'].forEach(id=>{ const q=$(id); if(q) q.value=''; }); }
       else if(k==='frio'){ nmState.frio=!nmState.frio; if(nmState.frio) nmState.tipos=[]; }
       else { const ya=nmState.tipos.length===1&&nmState.tipos[0]===k&&!nmState.frio; nmState.tipos=ya?[]:[k]; nmState.frio=false; }
       renderNomina(); return; }
