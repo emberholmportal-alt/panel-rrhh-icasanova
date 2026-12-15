@@ -107,12 +107,23 @@ function nmMsel(sel,key,lab,vals,labf){
     ${ks.map(k=>`<label><input type="checkbox" data-nm="${key}" value="${esc(k)}"${on.includes(k)?' checked':''}><span>${esc(L(k))}</span><b>${cnt[k]}</b></label>`).join('')}</div>`;
   box.classList.toggle('open',open); box.classList.toggle('act',!!on.length);
 }
+// CUIL de cada legajo con lo que ya está guardado en el panel: reportes del reloj (llegadas tarde), planilla de indumentaria,
+// planilla de eventuales y plan de vacaciones. Si de algún lado solo viene el DNI, se muestra el DNI.
+function nmCuilMap(){ const M={}, put=(leg,v)=>{ leg=String(leg||'').replace(/\D/g,'').replace(/^0+/,''); const d=String(v||'').replace(/\D/g,''); if(!leg||!d) return;
+    if(d.length===11){ M[leg]={c:`${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}`}; }
+    else if(d.length>=7&&d.length<=8&&!M[leg]) M[leg]={dni:d}; };
+  try{ ((DB.vac&&DB.vac.rows)||[]).forEach(r=>put(r.legajo,r.doc)); }catch(e){}
+  try{ if(typeof antRows==='function'&&DB.ant) antRows().forEach(r=>put(r.legajo,r.doc)); }catch(e){}
+  try{ const R=ROPA(); if(R&&R.rows) R.rows.forEach(r=>put(r.legajo,r.cuil)); }catch(e){}
+  try{ Object.entries(DB.people||{}).forEach(([l,p])=>put(l,p&&p.cuil)); }catch(e){}
+  return M; }
+const nmCuilTxt=(M,leg)=>{ const x=M[String(leg).replace(/^0+/,'')]; return x?(x.c||'DNI '+x.dni):''; };
 function nmFiltered(R){ const q=nmState.q.trim().toLowerCase();
-  return R.filter(r=>(!nmState.tipos.length||nmState.tipos.includes(r.tipo))&&(!nmState.sectores.length||nmState.sectores.includes(r.sector))&&(!nmState.turnos.length||nmState.turnos.includes(r.turno))&&(!q||r.nombre.toLowerCase().includes(q)||r.leg.includes(q))&&(!nmState.frio||esFrio(r.leg))); }
+  return R.filter(r=>(!nmState.tipos.length||nmState.tipos.includes(r.tipo))&&(!nmState.sectores.length||nmState.sectores.includes(r.sector))&&(!nmState.turnos.length||nmState.turnos.includes(r.turno))&&(!q||r.nombre.toLowerCase().includes(q)||r.leg.includes(q)||(q.replace(/\D/g,'').length>=5&&nmCuilTxt(nmFiltered.cu||(nmFiltered.cu=nmCuilMap()),r.leg).replace(/\D/g,'').includes(q.replace(/\D/g,''))))&&(!nmState.frio||esFrio(r.leg))); }
 function nmGroup(R,k){ const g={}; R.forEach(r=>{ const x=g[r[k]]||(g[r[k]]={EF:0,FC:0,EV:0,EXT:0,'':0,t:0}); x[r.tipo]++; x.t++; }); return g; }
 function renderNomina(){
   if(!$('#v-nomina')) return;
-  const N=DB.nomina, ALL=nmRows();
+  const N=DB.nomina, ALL=nmRows(), CU=nmFiltered.cu=nmCuilMap();
   $('#nm-st').innerHTML=N&&N.files&&N.files.length?N.files.slice().reverse().slice(0,4).map(f=>`<div>${f.roster?'<b>Reloj</b>':'<b>Datos</b>'} · ${esc(f.file)} · ${esc(f.desc||'')} · ${fmtAt(f.at)}</div>`).join(''):'Sin cargar';
   $('#nm-drop').classList.toggle('ok',!!ALL.length);
   nmMsel('#nm-mt','tipos','Tipo',ALL.map(r=>r.tipo),k=>NM_TIPO[k]);
@@ -148,8 +159,8 @@ function renderNomina(){
     `<tr class="tot"><td>Total</td>${ts.map(t=>`<td class="num">${R.filter(r=>r.turno===t).length}</td>`).join('')}<td class="num">${R.length}</td></tr></tbody>`:'<tbody><tr><td><div class="empty">Sin datos.</div></td></tr></tbody>';
   // detalle
   $('#nm-n').textContent=`${R.length} persona(s)`;
-  $('#nm-det').innerHTML=R.length?`<thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>Tipo</th><th>Sector</th><th>Turno</th><th>Ingreso</th></tr></thead><tbody>`+
-    R.map(r=>`<tr><td class="mono">${esc(r.leg)}</td><td class="nm-pn">${fotoAv(String(r.leg).replace(/^0+/,''),r.nombre,'nm-av',true)}<b>${esc(r.nombre)}</b>${FRIO(r.leg)}${typeof esCombi==='function'&&esCombi(r.leg)?' <span class="combi" title="Viene en combi externa: no cuenta para llegadas tarde">🚐</span>':''}${r.tipo==='EV'&&canEditMod('eventuales')?`<button class="frio-tg${esFrio(r.leg)?' on':''}" data-frio="${esc(r.leg)}" title="${esFrio(r.leg)?'Quitar apto frío':'Marcar apto frío'}">${esFrio(r.leg)?'quitar ❄':'+ ❄'}</button>`:''}</td><td><span class="nm-tp" style="--c:${NM_COL[r.tipo]}">${esc(NM_TIPO[r.tipo])}</span></td><td>${esc(r.sector)}</td><td>${esc(r.turno)}</td><td class="mono">${r.ingreso?dmy(r.ingreso):''}</td></tr>`).join('')+'</tbody>'
+  $('#nm-det').innerHTML=R.length?`<thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>CUIL</th><th>Tipo</th><th>Sector</th><th>Turno</th><th>Ingreso</th></tr></thead><tbody>`+
+    R.map(r=>`<tr><td class="mono">${esc(r.leg)}</td><td class="nm-pn">${fotoAv(String(r.leg).replace(/^0+/,''),r.nombre,'nm-av',true)}<b>${esc(r.nombre)}</b>${FRIO(r.leg)}${typeof esCombi==='function'&&esCombi(r.leg)?' <span class="combi" title="Viene en combi externa: no cuenta para llegadas tarde">🚐</span>':''}${r.tipo==='EV'&&canEditMod('eventuales')?`<button class="frio-tg${esFrio(r.leg)?' on':''}" data-frio="${esc(r.leg)}" title="${esFrio(r.leg)?'Quitar apto frío':'Marcar apto frío'}">${esFrio(r.leg)?'quitar ❄':'+ ❄'}</button>`:''}</td><td class="mono nm-cuil">${(t=>t?(/^DNI/.test(t)?`<span class="muted" title="No hay CUIL guardado: es el DNI">${esc(t)}</span>`:esc(t)):'<span class="muted">—</span>')(nmCuilTxt(CU,r.leg))}</td><td><span class="nm-tp" style="--c:${NM_COL[r.tipo]}">${esc(NM_TIPO[r.tipo])}</span></td><td>${esc(r.sector)}</td><td>${esc(r.turno)}</td><td class="mono">${r.ingreso?dmy(r.ingreso):''}</td></tr>`).join('')+'</tbody>'
     :`<tbody><tr><td><div class="empty">${ALL.length?'Nadie con este filtro.':'Cargá el export de Movimientos del reloj y, si querés, una planilla con sector y turno.'}</div></td></tr></tbody>`;
 }
 const nmFiltroTxt=()=>[nmState.tipos.length?'Tipo: '+nmState.tipos.map(k=>NM_TIPO[k]).join(', '):'',nmState.sectores.length?'Sector: '+nmState.sectores.join(', '):'',nmState.turnos.length?'Turno: '+nmState.turnos.join(', '):'',nmState.q?'Búsqueda: '+nmState.q:'',nmState.frio?'Solo apto frío':''].filter(Boolean).join(' · ')||'Sin filtros (toda la nómina)';
@@ -164,8 +175,8 @@ function nmExcel(){
   const ts=uniq(R.map(r=>r.turno)).sort(), ss=uniq(R.map(r=>r.sector)).sort();
   const mx=[['Sector \\ Turno'].concat(ts,['Total'])].concat(ss.map(s=>[s].concat(ts.map(t=>R.filter(r=>r.sector===s&&r.turno===t).length),[R.filter(r=>r.sector===s).length]))).concat([['Total'].concat(ts.map(t=>R.filter(r=>r.turno===t).length),[R.length])]);
   const w3=XLSX.utils.aoa_to_sheet(mx); w3['!cols']=[{wch:26}].concat(ts.map(()=>({wch:12})),[{wch:9}]); XLSX.utils.book_append_sheet(wb,w3,'Sector x turno');
-  const det=[['Legajo','Apellido y nombre','Tipo','Sector','Turno','Ingreso','Apto frío','Combi']].concat(R.map(r=>[r.leg,r.nombre,NM_TIPO[r.tipo],r.sector,r.turno,r.ingreso?dmy(r.ingreso):'',esFrio(r.leg)?'Sí':'',typeof esCombi==='function'&&esCombi(r.leg)?'Sí':'']));
-  const w4=XLSX.utils.aoa_to_sheet(det); w4['!cols']=[{wch:9},{wch:34},{wch:17},{wch:22},{wch:16},{wch:11}]; w4['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:det.length-1,c:5}})}; XLSX.utils.book_append_sheet(wb,w4,'Detalle');
+  const CU=nmCuilMap(); const det=[['Legajo','Apellido y nombre','CUIL','Tipo','Sector','Turno','Ingreso','Apto frío','Combi']].concat(R.map(r=>[r.leg,r.nombre,nmCuilTxt(CU,r.leg),NM_TIPO[r.tipo],r.sector,r.turno,r.ingreso?dmy(r.ingreso):'',esFrio(r.leg)?'Sí':'',typeof esCombi==='function'&&esCombi(r.leg)?'Sí':'']));
+  const w4=XLSX.utils.aoa_to_sheet(det); w4['!cols']=[{wch:9},{wch:34},{wch:15},{wch:17},{wch:22},{wch:16},{wch:11}]; w4['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:det.length-1,c:6}})}; XLSX.utils.book_append_sheet(wb,w4,'Detalle');
   XLSX.writeFile(wb,`nomina_${hoy()}.xlsx`); App.toast('Excel de nómina descargado');
 }
 function nmInforme(){
