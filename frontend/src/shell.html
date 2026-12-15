@@ -180,14 +180,14 @@ if(window.opener&&window.opener!==window&&/[#&?](code|error)=/.test(location.has
     <div style="display:flex;gap:8px;align-self:flex-end;flex-wrap:wrap"><button class="btn primary" id="nm-rep">Informe (imprimir / PDF)</button><button class="btn ghost" id="nm-xls">Excel</button></div></div>
   <div class="cx-step nm-drop" id="nm-drop">
     <div class="cx-n">⇪</div>
-    <div class="cx-sb"><h4>Cargar nómina</h4><p>Soltá acá el <b>export de Movimientos</b> del reloj (define quién está y si es efectivo, fuera de convenio o eventual) y, si querés, cualquier planilla con <b>Legajo, Apellido y nombre, Sector y Turno</b> (vacaciones, control de eventuales, un padrón propio). Lo que falte de sector y turno se toma del plan de francos.</p>
+    <div class="cx-sb"><h4>Cargar nómina</h4><p>Soltá acá el <b>export de Movimientos</b> del reloj (define quién está y si es efectivo, fuera de convenio o eventual) y, si querés, cualquier planilla con <b>Legajo, Apellido y nombre, Sector y Turno</b> (vacaciones, control de eventuales, un padrón propio). También la planilla de <b>CUIL</b> (Código de empleado y Clave/CUIL). Lo que falte de sector y turno se toma del plan de francos.</p>
       <div class="cx-st" id="nm-st"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary sm" id="nm-pick">Elegir archivos…</button><button class="btn danger sm" id="nm-del">Vaciar nómina</button></div>
       <input type="file" id="nm-file" accept=".xlsx,.xls,.csv" multiple hidden></div>
   </div>
   <div class="kpis" id="nm-kpis"></div>
   <div class="card"><div class="card-b"><div class="filters">
-    <div class="field" style="min-width:200px;flex:1"><label>Buscar</label><input type="text" id="nm-q" placeholder="apellido o legajo"></div>
+    <div class="field" style="min-width:200px;flex:1"><label>Buscar</label><input type="text" id="nm-q" list="nm-dl" placeholder="apellido, legajo o CUIL" autocomplete="off"><datalist id="nm-dl"></datalist></div>
     <div class="field"><label>Tipo</label><div class="msel" id="nm-mt"></div></div>
     <div class="field"><label>Sector</label><div class="msel" id="nm-ms"></div></div>
     <div class="field"><label>Turno</label><div class="msel" id="nm-mu"></div></div>

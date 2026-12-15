@@ -46,12 +46,29 @@ function nmParse(rows,name){
   const nAct=Object.values(out).filter(e=>!e.baja).length;
   return Object.keys(out).length?{emps:out,roster:false,ev:cEst.length>0,desc:cEst.length?`planilla de eventuales: ${nAct} activo(s)`:`${Object.keys(out).length} legajo(s)`}:null;
 }
+// CUIL por legajo: cualquier planilla con Legajo (o Código de empleado) y una columna CUIL / CUIT / Clave con 11 dígitos
+function nmCuilParse(rows){
+  for(let i=0;i<Math.min(rows.length,20);i++){ const H=(rows[i]||[]).map(c=>normTxt(c));
+    const cL=H.findIndex(x=>/^LEGAJO|^LEG\b|NRO\.? DE LEGAJO|CODIGO DE EMPLEADO/.test(x)); if(cL<0) continue;
+    let cC=H.findIndex(x=>/CUIL|CUIT|^CLAVE/.test(x));
+    if(cC<0) continue;
+    const out={}; for(let j=i+1;j<rows.length;j++){ const r=rows[j]; if(!r) continue; const leg=nmLeg(r[cL]), d=String(r[cC]==null?'':r[cC]).replace(/\D/g,'');
+      if(leg&&/^\d+$/.test(leg)&&d.length===11) out[leg]=`${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}`; }
+    const soloCuil=!H.some(x=>/^SECTOR|^AREA|^TAREA|PUESTO|^TURNO|INGRESO|EGRESO|^ESTADO/.test(x));
+    return Object.keys(out).length?{cuil:out,soloCuil}:null; }
+  return null; }
 async function loadNomina(files){
   if(typeof XLSX==='undefined'){ App.toast('No cargó la librería de Excel.',true); return; }
   DB.nomina=DB.nomina||{emps:{},files:[]}; const N=DB.nomina; let ok=0, err=[], evFiles=[];
   for(const f of files){
     try{ const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true}); let got=null;
-      for(const sn of wb.SheetNames){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:false}); const p=nmParse(rows,f.name); if(p&&(!got||Object.keys(p.emps).length>Object.keys(got.emps).length)) got=p; }
+      let cu=null;
+      for(const sn of wb.SheetNames){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null,blankrows:false});
+        const c=nmCuilParse(rows); if(c&&(!cu||Object.keys(c.cuil).length>Object.keys(cu.cuil).length)) cu=c;
+        const p=nmParse(rows,f.name); if(p&&(!got||Object.keys(p.emps).length>Object.keys(got.emps).length)) got=p; }
+      if(cu){ N.cuil=Object.assign({},N.cuil||{},cu.cuil); N.cuilFile={file:f.name,at:new Date().toISOString(),n:Object.keys(cu.cuil).length};
+        // una planilla que solo trae legajo, nombre y CUIL no toca quién está ni el tipo de cada uno
+        if(cu.soloCuil){ N.files=(N.files||[]).filter(x=>x.file!==f.name).concat({file:f.name,at:new Date().toISOString(),desc:`${Object.keys(cu.cuil).length} CUIL`,roster:false}).slice(-12); ok++; continue; } }
       if(!got){ err.push(f.name); continue; }
       if(got.ev) evFiles.push(f);
       if(got.roster){   // el reloj define quién está: se conservan sector y turno ya cargados
@@ -71,7 +88,7 @@ async function loadNomina(files){
   N.at=new Date().toISOString(); await persist(); renderNomina(); App.refresh();
   // si se subió la planilla de eventuales, también se actualiza la sección Eventuales (y con ella Francos y Cumpleaños)
   for(const f of evFiles){ if(canEditMod('eventuales')&&typeof loadAntFile==='function') { await loadAntFile(f); renderNomina(); } else App.toast('La planilla de eventuales actualizó la nómina; para que Francos la tome tiene que subirla alguien con permiso de Eventuales.',true); }
-  if(ok) App.toast(`Nómina actualizada: ${Object.keys(N.emps).length} persona(s)`);
+  if(ok) App.toast(`Nómina actualizada: ${Object.keys(N.emps).length} persona(s)${N.cuilFile&&Date.now()-new Date(N.cuilFile.at)<60000?` · ${N.cuilFile.n} CUIL cargados`:''}`);
   if(err.length) App.toast(`No reconocí: ${err.join(', ')}. Necesita columnas Legajo y Apellido/Nombre, o el export de Movimientos.`,true);
 }
 // nómina con sector y turno completados desde el plan de francos cuando falten
@@ -108,7 +125,7 @@ function nmMsel(sel,key,lab,vals,labf){
   box.classList.toggle('open',open); box.classList.toggle('act',!!on.length);
 }
 // CUIL de cada legajo con lo que ya está guardado en el panel: reportes del reloj (llegadas tarde), planilla de indumentaria,
-// planilla de eventuales y plan de vacaciones. Si de algún lado solo viene el DNI, se muestra el DNI.
+// planilla de eventuales, plan de vacaciones y la planilla de CUIL subida en la nómina (esta manda). Si solo hay DNI, se muestra el DNI.
 function nmCuilMap(){ const M={}, put=(leg,v)=>{ leg=String(leg||'').replace(/\D/g,'').replace(/^0+/,''); const d=String(v||'').replace(/\D/g,''); if(!leg||!d) return;
     if(d.length===11){ M[leg]={c:`${d.slice(0,2)}-${d.slice(2,10)}-${d.slice(10)}`}; }
     else if(d.length>=7&&d.length<=8&&!M[leg]) M[leg]={dni:d}; };
@@ -116,6 +133,7 @@ function nmCuilMap(){ const M={}, put=(leg,v)=>{ leg=String(leg||'').replace(/\D
   try{ if(typeof antRows==='function'&&DB.ant) antRows().forEach(r=>put(r.legajo,r.doc)); }catch(e){}
   try{ const R=ROPA(); if(R&&R.rows) R.rows.forEach(r=>put(r.legajo,r.cuil)); }catch(e){}
   try{ Object.entries(DB.people||{}).forEach(([l,p])=>put(l,p&&p.cuil)); }catch(e){}
+  try{ Object.entries((DB.nomina&&DB.nomina.cuil)||{}).forEach(([l,c])=>put(l,c)); }catch(e){}   // la planilla de CUIL manda
   return M; }
 const nmCuilTxt=(M,leg)=>{ const x=M[String(leg).replace(/^0+/,'')]; return x?(x.c||'DNI '+x.dni):''; };
 function nmFiltered(R){ const q=nmState.q.trim().toLowerCase();
@@ -124,6 +142,7 @@ function nmGroup(R,k){ const g={}; R.forEach(r=>{ const x=g[r[k]]||(g[r[k]]={EF:
 function renderNomina(){
   if(!$('#v-nomina')) return;
   const N=DB.nomina, ALL=nmRows(), CU=nmFiltered.cu=nmCuilMap();
+  { const dl=$('#nm-dl'); const k=ALL.length+'|'+(ALL[0]&&ALL[0].leg); if(dl&&dl.dataset.k!==k){ dl.dataset.k=k; dl.innerHTML=ALL.map(r=>`<option value="${esc(r.nombre)} · ${esc(r.leg)}">${esc(nmCuilTxt(CU,r.leg))}</option>`).join(''); } }
   $('#nm-st').innerHTML=N&&N.files&&N.files.length?N.files.slice().reverse().slice(0,4).map(f=>`<div>${f.roster?'<b>Reloj</b>':'<b>Datos</b>'} · ${esc(f.file)} · ${esc(f.desc||'')} · ${fmtAt(f.at)}</div>`).join(''):'Sin cargar';
   $('#nm-drop').classList.toggle('ok',!!ALL.length);
   nmMsel('#nm-mt','tipos','Tipo',ALL.map(r=>r.tipo),k=>NM_TIPO[k]);
@@ -205,7 +224,7 @@ function hookNomina(){
   z.addEventListener('drop',e=>{ const f=[...e.dataTransfer.files]; if(f.length) loadNomina(f); });
   $('#nm-xls').onclick=nmExcel; $('#nm-rep').onclick=nmInforme;
   $('#nm-del').onclick=async()=>{ if(!confirm('¿Vaciar la nómina cargada?')) return; DB.nomina=null; await persist(); renderNomina(); App.toast('Nómina vaciada'); };
-  let qt; $('#nm-q').oninput=e=>{ clearTimeout(qt); qt=setTimeout(()=>{ nmState.q=e.target.value; renderNomina(); },200); };
+  let qt; $('#nm-q').oninput=e=>{ clearTimeout(qt); const v=e.target.value, m=v.match(/·\s*(\d+)\s*$/); qt=setTimeout(()=>{ nmState.q=m?m[1]:v; renderNomina(); },m?0:200); };
   document.addEventListener('click',async e=>{ if(!e.target.closest('#v-nomina')) return;
     const kk=e.target.closest('[data-nmk]'); if(kk){ const k=kk.dataset.nmk;
       if(k==='all'){ Object.assign(nmState,{tipos:[],sectores:[],turnos:[],q:'',frio:false}); const q=$('#nm-q'); if(q) q.value=''; }
