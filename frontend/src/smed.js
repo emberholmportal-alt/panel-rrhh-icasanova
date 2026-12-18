@@ -1,14 +1,14 @@
 /* ================================================================
    SERVICIO MÉDICO · reporte del servicio médico cruzado con las fichadas
    Se carga la planilla REPORT SM (hojas Documentación, Comunicación, Salidas y Médico a domicilio).
-   Cruces con lo que ya tiene el panel:
+   Informe con indicadores y cruces con lo que ya tiene el panel:
    · fichadas del reloj (Llegadas tarde: marcas del día; Francos: trabajó / novedad de los últimos ~100 días)
    · motivos de ausencia del reloj (Ausentismo)
    Cada uno ve los cruces que su usuario puede ver: sin acceso a esas secciones, la columna dice "sin dato".
    Se guarda en el documento "smed" (sección Servicio médico).
    ================================================================ */
-const SM_TABS=[['alertas','Alertas del cruce'],['doc','Documentación'],['com','Comunicación'],['sal','Salidas'],['dom','Médico a domicilio'],['per','Por persona']];
-let smS={tab:'alertas',mes:'',q:'',leg:''};
+const SM_TABS=[['inf','Informe'],['doc','Documentación'],['com','Comunicación'],['sal','Salidas'],['dom','Médico a domicilio'],['per','Por persona']];
+let smS={tab:'inf',mes:'',q:'',leg:''};
 const SMD=()=>DB.smed||null;
 const smLeg=v=>String(v==null?'':v).trim().replace(/\.0+$/,'').replace(/^0+(?=\d)/,'');
 const smIso=v=>{ if(v==null||v==='') return ''; if(v instanceof Date) return `${v.getFullYear()}-${pad(v.getMonth()+1)}-${pad(v.getDate())}`; try{ return excelDateToISO(v)||''; }catch(e){ return ''; } };
@@ -73,115 +73,141 @@ const smPlazo=d=>{ const R=smRango(d); return d.finc||(R?addD(R.b,1):''); };
 function smDocsDe(leg){ return (SMD().doc||[]).filter(d=>d.leg===leg); }
 const smCubre=(leg,f)=>smDocsDe(leg).some(d=>{ const R=smRango(d); return R&&f>=R.a&&f<=R.b; });
 
-// todas las alertas del cruce
-function smAlertas(){ const S=SMD(); if(!S) return []; const A=[], add=(o)=>A.push(o);
-  for(const d of S.doc){ const R=smRango(d); if(!R) continue;
-    // fichó durante el reposo
-    const dias=[]; for(let f=R.a; f<=R.b && dias.length<60; f=addD(f,1)) dias.push(f);
-    // el primer día no cuenta: es habitual que fiche, se descomponga y lo atiendan ese mismo día
-    const trab=dias.slice(1).filter(f=>{ const x=smFich(d.leg,f); return x&&x.vino; });
-    if(trab.length) add({g:'alta',t:'Fichó estando de reposo',f:trab[0],leg:d.leg,n:d.n,det:`Certificado del ${dmy(R.a)} por ${d.rep||smDias(R.a,R.b)} día(s): fichó el ${trab.map(dmy).join(', ')}`,src:'doc'});
-    // el reloj no tiene justificada la ausencia
-    const sinJ=dias.filter(f=>{ const x=smFich(d.leg,f); return x&&x.vino!==true&&x.mot.some(m=>/SIN AVISO/i.test(m)); });
-    if(sinJ.length) add({g:'media',t:'Con certificado pero el reloj dice "sin aviso"',f:sinJ[0],leg:d.leg,n:d.n,det:`${sinJ.map(dmy).join(', ')}: hay que justificar en el reloj (${d.tipo||'certificado'}${d.pat?' · '+d.pat:''})`,src:'doc'});
-    // entrega fuera de término (más de 48 hs)
-    { const pl=smPlazo(d); if(d.fent&&pl&&d.fent>pl) add({g:'baja',t:'Certificado entregado fuera de término',f:d.fent,leg:d.leg,n:d.n,det:`Documento del ${dmy(d.fdoc||d.f)}: tenía que entregarlo al reincorporarse (${dmy(pl)}) y lo entregó el ${dmy(d.fent)}`,src:'doc'}); }
-    // no se reincorporó el día indicado
-    if(d.finc&&d.finc<=hoy()){ const x=smFich(d.leg,d.finc); if(x&&x.vino===false&&x.prog===true&&!x.nov&&!x.mot.length&&!smCubre(d.leg,d.finc)) add({g:'media',t:'No fichó el día de reincorporación',f:d.finc,leg:d.leg,n:d.n,det:`Tenía que reincorporarse el ${dmy(d.finc)}${x.jor?' ('+x.jor+')':''}`,src:'doc'}); }
-  }
-  for(const c of S.com){ if(!c.f) continue; const x=smFich(c.leg,c.f);
-    if(x&&x.vino&&/AUSENC/i.test(c.mot)) add({g:'baja',t:'Avisó ausencia pero fichó',f:c.f,leg:c.leg,n:c.n,det:`${c.mot}${c.cont?' · '+c.cont:''} por ${c.modo||'—'}; fichó ${smHM(x.ent)}`,src:'com'});
-    if(/ENFERM/i.test(c.cont)&&/AUSENC/i.test(c.mot)&&!(x&&x.vino)){ const docs=smDocsDe(c.leg).filter(d=>{ const R=smRango(d); return R&&c.f>=addD(R.a,-1)&&c.f<=addD(R.b,1); });
-      if(!docs.length&&c.f<=addD(hoy(),-3)) add({g:'media',t:'Avisó enfermedad y no hay certificado',f:c.f,leg:c.leg,n:c.n,det:`Aviso del ${dmy(c.f)} por ${c.modo||'—'}: no figura documentación que cubra ese día`,src:'com'}); } }
-  for(const v of S.dom){ const neg=/AUSENTE|NO RESPONDE|NO ATIENDE|NO SE UBICA|NO VIVE|NO SE ENCUENTRA|NO CUMPLE|DOMICILIO INEXISTENTE|NO ABRE/i.test(v.inf);
-    if(neg) add({g:'alta',t:'Control a domicilio negativo',f:v.f,leg:v.leg,n:v.n,det:`${v.inf}${smCubre(v.leg,v.f)?' · tenía certificado vigente':''}`,src:'dom'});
-    const x=smFich(v.leg,v.f); if(x&&x.vino) add({g:'baja',t:'Control a domicilio un día que fichó',f:v.f,leg:v.leg,n:v.n,det:`Fichó ${smHM(x.ent)} · informe: ${v.inf}`,src:'dom'}); }
-  // ausencias por enfermedad en el reloj sin aviso ni documentación en el servicio médico (dentro del período del reporte)
-  const fs=[...S.doc.map(d=>d.f),...S.com.map(c=>c.f)].filter(Boolean).sort(), d0=fs[0], d1=fs[fs.length-1];
-  if(d0&&DB.ausmot&&DB.ausmot.ev){ const avisos=new Set(S.com.map(c=>c.leg+'|'+c.f)), vistas=new Set();
-    DB.ausmot.ev.forEach(([l,f,m])=>{ if(f<d0||f>d1||!/ENFERM/i.test(m)||vistas.has(l)) return;
-      if(avisos.has(l+'|'+f)||avisos.has(l+'|'+addD(f,-1))||smCubre(l,f)) return; vistas.add(l);
-      const n=(DB.ausmot.emps[l]||{}).n||l; add({g:'media',t:'Enfermedad en el reloj sin registro en el servicio médico',f,leg:l,n,det:`El reloj marca "${m}" el ${dmy(f)} y no hay aviso ni certificado en el reporte`,src:'reloj'}); }); }
-  const ord={alta:0,media:1,baja:2}; return A.sort((a,b)=>ord[a.g]-ord[b.g]||b.f.localeCompare(a.f));
-}
-
 /* ---------- pantalla ---------- */
-function smFiltro(L){ const q=normTxt(smS.q).trim(); return L.filter(r=>(!smS.mes||(r.f||'').slice(0,7)===smS.mes)&&(!smS.leg||r.leg===smS.leg)&&(!q||normTxt(r.n+' '+r.leg).includes(q))); }
+const SM_NEG=/AUSENTE|NO RESPONDE|NO ATIENDE|NO SE UBICA|NO VIVE|NO SE ENCUENTRA|NO CUMPLE|DOMICILIO INEXISTENTE|NO ABRE/i;
+const smEsEnf=c=>/AUSENC/i.test(c.mot)&&/ENFERM/i.test(c.cont);
+const smPer=L=>{ const f=L.map(r=>r.f).filter(Boolean).sort(); return f.length?{a:f[0],b:f[f.length-1]}:null; };
+const smPerTxt=P=>P?(P.a===P.b?dmy(P.a):`${dmy(P.a)} al ${dmy(P.b)}`):'—';
+function smFiltro(L){ return L.filter(r=>(!smS.mes||(r.f||'').slice(0,7)===smS.mes)&&(!smS.leg||r.leg===smS.leg)); }
+// días que el reloj marcó enfermedad (si quien mira puede ver Ausentismo)
+function smEnfReloj(leg,P){ if(!DB.ausmot||!DB.ausmot.ev||!P) return null; return DB.ausmot.ev.filter(e=>e[0]===leg&&e[1]>=P.a&&e[1]<=P.b&&/ENFERM/i.test(e[2])).length; }
+// totales de un conjunto de registros
+function smTot(V){ const enf=V.Cm.filter(smEsEnf), neg=V.Dm.filter(v=>SM_NEG.test(v.inf));
+  return {enf:enf.length,enfP:new Set(enf.map(c=>c.leg)).size,doc:V.D.length,rep:V.D.reduce((a,d)=>a+(d.rep||0),0),docP:new Set(V.D.map(d=>d.leg)).size,
+    com:V.Cm.length,dom:V.Dm.length,neg:neg.length,sal:V.Sl.length}; }
+function smKpis(T){ const pc=T.dom?Math.round(T.neg/T.dom*100):0;
+  return `<div class="rs-kpis sm-kpis">
+    <div><b>${T.enf}</b><span>ausencias avisadas por enfermedad${T.enfP?` · ${T.enfP} persona(s)`:''}</span></div>
+    <div><b>${T.doc}</b><span>certificados / documentos${T.docP?` · ${T.docP} persona(s)`:''}</span></div>
+    <div><b>${T.rep}</b><span>días de reposo indicados</span></div>
+    <div><b>${T.dom}</b><span>visitas de médico a domicilio</span></div>
+    <div class="${T.neg?'bad':''}"><b>${T.neg}</b><span>visitas donde no lo encontraron${T.dom?` · ${pc}%`:''}</span></div>
+    <div><b>${T.sal}</b><span>salidas por consulta médica</span></div></div>`; }
 function renderSmed(){
   const el=$('#smed-body'); if(!el) return; const S=SMD(), ed=canEditMod('medico');
   const subir=ed?`<label class="btn primary sm" style="cursor:pointer">Cargar REPORT SM (Excel)<input type="file" id="sm-file" accept=".xlsx,.xlsm,.xls" hidden></label>`:'';
   if(!S){ el.innerHTML=`<div class="card"><div class="card-b"><div class="rs-tools">${subir}</div><div class="empty">Todavía no se cargó el reporte del servicio médico. Se sube la planilla REPORT SM con las hojas Documentación, Comunicación, Salidas y Médico a domicilio.</div></div></div>`; smWire(); return; }
   smIdx.k=(DB.ausmot&&DB.ausmot.at)+'|'+(DB.francos&&DB.francos.mov&&DB.francos.mov.at);
-  const meses=[...new Set([...S.doc,...S.com,...S.sal,...S.dom].map(r=>(r.f||'').slice(0,7)).filter(Boolean))].sort().reverse();
-  const D=smFiltro(S.doc), Cm=smFiltro(S.com), Sl=smFiltro(S.sal), Dm=smFiltro(S.dom), AL=smFiltro(smAlertas());
-  const negs=Dm.filter(v=>/AUSENTE|NO RESPONDE|NO ATIENDE|NO SE UBICA|NO VIVE|NO SE ENCUENTRA|NO CUMPLE/i.test(v.inf)).length;
-  const personas=[...new Map([...S.doc,...S.com,...S.sal,...S.dom].map(r=>[r.leg,r.n])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'es'));
-  const cnt=k=>({alertas:AL.length,doc:D.length,com:Cm.length,sal:Sl.length,dom:Dm.length,per:''})[k];
+  const todo=[...S.doc,...S.com,...S.sal,...S.dom], P0=smPer(todo);
+  const meses=[...new Set(todo.map(r=>(r.f||'').slice(0,7)).filter(Boolean))].sort().reverse();
+  const V={D:smFiltro(S.doc),Cm:smFiltro(S.com),Sl:smFiltro(S.sal),Dm:smFiltro(S.dom)};
+  const personas=[...new Map(todo.map(r=>[r.leg,r.n])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'es'));
+  const nomSel=smS.leg?((todo.find(r=>r.leg===smS.leg)||{}).n||smS.leg):'';
   el.innerHTML=`<div class="card"><div class="card-b">
-      <div class="rs-tools">${subir}<span class="muted">${esc(S.file)} · ${fmtAt(S.at)}${S.por?' · '+esc(S.por):''}</span><span style="flex:1"></span><button class="btn ghost sm dl" id="sm-xls">Excel de esta vista</button></div>
-      <div class="filters"><div class="field" style="flex:1;min-width:240px"><label>Persona</label><input type="text" id="sm-q" list="sm-dl" value="${esc(smS.q)}" placeholder="apellido o legajo" autocomplete="off"><datalist id="sm-dl">${personas.map(([l,n])=>`<option value="${esc(n)} · ${esc(l)}">`).join('')}</datalist></div>
-        <div class="field"><label>Mes</label><select id="sm-mes"><option value="">Todo el reporte</option>${meses.map(m=>`<option value="${m}"${m===smS.mes?' selected':''}>${MESES_N[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></div></div>
-      <div class="rs-kpis sm-kpis"><div><b>${D.length}</b><span>certificados / documentos</span></div><div><b>${D.reduce((a,d)=>a+(d.rep||0),0)}</b><span>días de reposo</span></div>
-        <div><b>${Cm.length}</b><span>comunicaciones</span></div><div><b>${Sl.length}</b><span>salidas por consulta</span></div>
-        <div class="${negs?'bad':''}"><b>${Dm.length}</b><span>controles a domicilio · ${negs} negativo(s)</span></div><div class="${AL.filter(a=>a.g==='alta').length?'bad':AL.length?'warn':''}"><b>${AL.length}</b><span>alertas del cruce</span></div></div>
+      <div class="rs-tools">${subir}<span class="muted">${esc(S.file)} · ${fmtAt(S.at)}${S.por?' · '+esc(S.por):''} · reporte del ${smPerTxt(P0)}</span><span style="flex:1"></span><button class="btn ghost sm dl" id="sm-xls">Excel de esta vista</button></div>
+      <div class="filters"><div class="field" style="flex:1;min-width:260px"><label>Buscar persona</label><input type="text" id="sm-q" list="sm-dl" value="${esc(smS.leg?nomSel+' · '+smS.leg:smS.q)}" placeholder="apellido o legajo: muestra todo lo que hay de esa persona" autocomplete="off"><datalist id="sm-dl">${personas.map(([l,n])=>`<option value="${esc(n)} · ${esc(l)}">`).join('')}</datalist></div>
+        <div class="field"><label>Mes</label><select id="sm-mes"><option value="">Todo el reporte</option>${meses.map(m=>`<option value="${m}"${m===smS.mes?' selected':''}>${MESES_N[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></div>
+        ${smS.leg?'<button class="btn ghost sm" id="sm-px" style="align-self:flex-end">Quitar persona</button>':''}</div>
+      ${smS.leg?'':smKpis(smTot(V))}
     </div></div>
-    <div class="tabs sm-tabs">${SM_TABS.map(([k,t])=>`<button class="tab${smS.tab===k?' on':''}" data-smt="${k}">${t}${cnt(k)!==''?` <span class="badge">${cnt(k)}</span>`:''}</button>`).join('')}</div>
-    <div class="card" style="margin-top:10px"><div class="card-b" id="sm-tab">${smTab(S,{D,Cm,Sl,Dm,AL})}</div></div>`;
+    ${smS.leg?smPersona(smS.leg,V):`<div class="tabs sm-tabs">${SM_TABS.map(([k,t])=>{ const n={doc:V.D.length,com:V.Cm.length,sal:V.Sl.length,dom:V.Dm.length}[k]; return `<button class="tab${smS.tab===k?' on':''}" data-smt="${k}">${t}${n!=null?` <span class="badge">${n}</span>`:''}</button>`; }).join('')}</div>
+    <div class="card" style="margin-top:10px"><div class="card-b" id="sm-tab">${smTab(S,V)}</div></div>`}`;
   smWire();
 }
+const smPerA=(n,l)=>`<a href="#" data-smper="${esc(l)}">${esc(n)}</a><small class="mono">${esc(l)}</small>`;
+const smT=(head,rows)=>rows.length?`<div class="tscroll" style="max-height:620px"><table class="sm-t"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'<div class="empty">No hay registros con este filtro.</div>';
+const smOrd=L=>L.slice().sort((a,b)=>(b.f||'').localeCompare(a.f||''));
+const smBar=(L,tot)=>L.length?`<div class="sm-bars">${L.map(([k,v])=>`<div><span>${esc(k)}</span><i style="--w:${Math.max(3,Math.round(v/tot*100))}%"></i><b>${v}</b></div>`).join('')}</div>`:'<div class="empty">Sin datos.</div>';
 function smTab(S,V){
-  const per=(n,l)=>`<a href="#" data-smper="${esc(l)}">${esc(n)}</a><small class="mono">${esc(l)}</small>`;
-  const T=(head,rows)=>rows.length?`<div class="tscroll" style="max-height:620px"><table class="sm-t"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:'<div class="empty">No hay registros con este filtro.</div>';
-  const ord=L=>L.slice().sort((a,b)=>(b.f||'').localeCompare(a.f||''));
-  if(smS.tab==='alertas'){ const G={alta:'Revisar ya',media:'Revisar',baja:'Para tener en cuenta'};
-    return `<p class="hint">Cruce del reporte del servicio médico con las fichadas y los motivos del reloj. Tocá un nombre para ver todo lo de esa persona.</p>`+
-      T(['Prioridad','Fecha','Persona','Qué pasó','Detalle'],V.AL.map(a=>`<tr><td><em class="sm-g ${a.g}">${G[a.g]}</em></td><td>${dmy(a.f)}</td><td>${per(a.n,a.leg)}</td><td><b>${esc(a.t)}</b></td><td>${esc(a.det)}</td></tr>`)); }
-  if(smS.tab==='doc'){ const pats={}, meds={}; V.D.forEach(d=>{ if(d.pat) pats[d.pat]=(pats[d.pat]||0)+1; if(d.med) meds[d.med+(d.centro?' · '+d.centro:'')]=(meds[d.med+(d.centro?' · '+d.centro:'')]||0)+1; });
-    const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k,v])=>`<span>${esc(k)} <b>${v}</b></span>`).join('');
-    return `${V.D.length?`<div class="sm-res"><div><h4>Patologías</h4><div class="sm-chips">${top(pats,10)}</div></div><div><h4>Médicos que más certifican</h4><div class="sm-chips">${top(meds,8)}</div></div></div>`:''}`+
-      T(['Registro','Persona','Turno','Documento','Reposo','Del – al','Entrega','Incorporación','Patología','Médico','Fichadas en el reposo','Reincorporación'],ord(V.D).map(d=>{ const R=smRango(d), dias=[]; if(R) for(let f=R.a; f<=R.b&&dias.length<60; f=addD(f,1)) dias.push(f);
-        const fx=dias.map(f=>smFich(d.leg,f)), trab=dias.filter((f,i)=>i>0&&fx[i]&&fx[i].vino), sd=fx.every(x=>!x||x.vino===null), inc=d.finc&&d.finc<=hoy()?smFich(d.leg,d.finc):null, pl=smPlazo(d), tarde=d.fent&&pl&&d.fent>pl;
-        return `<tr><td>${dmy(d.f)}</td><td>${per(d.n,d.leg)}</td><td>${esc(d.turno)}</td><td>${esc(d.tipo)}${d.ev?`<small>${esc(d.ev)}</small>`:''}</td><td class="num">${d.rep||'—'}</td><td>${R?`${dmy(R.a)} – ${dmy(R.b)}`:'—'}</td>
-          <td class="${tarde?'sm-no':''}">${d.fent?dmy(d.fent):'—'}${tarde?'<small>fuera de término</small>':''}</td><td>${d.finc?dmy(d.finc):'—'}</td><td>${esc(d.pat)}</td><td>${esc(d.med)}${d.centro?`<small>${esc(d.centro)}</small>`:''}</td>
-          <td>${sd?'<span class="muted">sin dato</span>':trab.length?`<span class="sm-no">fichó ${trab.length} día(s) de reposo</span><small>${trab.map(dmy).join(', ')}</small>`:'<span class="sm-ok">no fichó</span>'}</td><td>${d.finc?smFichTxt(inc):'—'}</td></tr>`; })); }
-  if(smS.tab==='com') return T(['Fecha','Persona','Turno','Remitente','Modo','Motivo','Contenido','Ese día en el reloj','Certificado'],ord(V.Cm).map(c=>{ const x=c.f?smFich(c.leg,c.f):null, cub=c.f&&smCubre(c.leg,c.f);
-    return `<tr><td>${dmy(c.f)}</td><td>${per(c.n,c.leg)}</td><td>${esc(c.turno)}</td><td>${esc(c.rem)}</td><td>${esc(c.modo)}</td><td>${esc(c.mot)}</td><td>${esc(c.cont)}</td><td>${smFichTxt(x)}</td><td>${cub?'<span class="sm-ok">sí</span>':/ENFERM/i.test(c.cont)?'<span class="sm-no">no</span>':'—'}</td></tr>`; }));
-  if(smS.tab==='sal') return T(['Fecha','Persona','Turno','Consulta','Observaciones','Hora de salida (SM)','Fichadas del día','Qué hizo'],ord(V.Sl).map(s=>{ const x=s.f?smFich(s.leg,s.f):null, h=smMin(s.hora);
-    let q='<span class="muted">sin dato</span>'; if(x&&x.marcas.length&&h!=null){ const sal=x.sal; q=sal==null?'<span class="sm-no">no fichó salida</span>':Math.abs(sal-h)<=40?`<span class="sm-no">se retiró</span><small>fichó salida ${smHM(sal)}</small>`:sal>h?`<span class="sm-ok">volvió a trabajar</span><small>salida ${smHM(sal)} (${Math.round((sal-h)/6)/10} h después)</small>`:`<span class="muted">salida ${smHM(sal)} antes de la consulta</span>`; }
-    else if(x) q=x.vino?'<span class="sm-ok">trabajó ese día</span>':'<span class="sm-no">no fichó ese día</span>';
-    return `<tr><td>${dmy(s.f)}</td><td>${per(s.n,s.leg)}</td><td>${esc(s.turno)}</td><td>${esc(s.tipo)}</td><td>${esc(s.obs)}</td><td class="mono">${esc(s.hora||'—')}</td><td>${smFichTxt(x)}</td><td>${q}</td></tr>`; }));
-  if(smS.tab==='dom') return T(['Fecha','Persona','Informe','Resultado','Certificado vigente','Ese día en el reloj'],ord(V.Dm).map(v=>{ const neg=/AUSENTE|NO RESPONDE|NO ATIENDE|NO SE UBICA|NO VIVE|NO SE ENCUENTRA|NO CUMPLE/i.test(v.inf), ok=/CUMPLE REPOSO|SE ENCUENTRA EN|PRESENTE|EN DOMICILIO/i.test(v.inf)&&!neg;
-    return `<tr><td>${dmy(v.f)}</td><td>${per(v.n,v.leg)}</td><td>${esc(v.inf)}</td><td>${neg?'<span class="sm-no">negativo</span>':ok?'<span class="sm-ok">cumple</span>':'<span class="muted">ver informe</span>'}</td><td>${smCubre(v.leg,v.f)?'sí':'<span class="muted">no</span>'}</td><td>${smFichTxt(smFich(v.leg,v.f))}</td></tr>`; }));
-  // por persona
-  const L=smS.leg||(()=>{ const ks=[...new Set([...V.D,...V.Cm,...V.Sl,...V.Dm].map(r=>r.leg))]; return ks.length===1?ks[0]:''; })();
-  if(!L){ const P={}; [...V.D,...V.Cm,...V.Sl,...V.Dm].forEach(r=>{ const p=P[r.leg]||(P[r.leg]={n:r.n,doc:0,rep:0,com:0,sal:0,dom:0}); }); V.D.forEach(d=>{ P[d.leg].doc++; P[d.leg].rep+=d.rep||0; }); V.Cm.forEach(c=>P[c.leg].com++); V.Sl.forEach(s=>P[s.leg].sal++); V.Dm.forEach(v=>P[v.leg].dom++);
-    return `<p class="hint">Personas con más registros en el período. Tocá una para ver su historial completo.</p>`+T(['Persona','Certificados','Días de reposo','Comunicaciones','Salidas','Controles a domicilio','Alertas'],Object.entries(P).sort((a,b)=>b[1].rep-a[1].rep||b[1].doc-a[1].doc).map(([l,p])=>`<tr><td>${per(p.n,l)}</td><td class="num">${p.doc}</td><td class="num">${p.rep}</td><td class="num">${p.com}</td><td class="num">${p.sal}</td><td class="num">${p.dom}</td><td class="num">${V.AL.filter(a=>a.leg===l).length||''}</td></tr>`)); }
-  const ev=[...V.D.map(d=>({f:d.fdoc||d.f,t:'Documentación',d:`${d.tipo} · ${d.rep} día(s) de reposo${d.pat?' · '+d.pat:''}${d.med?' · '+d.med:''}`})),...V.Cm.map(c=>({f:c.f,t:'Comunicación',d:`${c.mot} · ${c.cont} (${c.modo})`})),...V.Sl.map(s=>({f:s.f,t:'Salida',d:`${s.tipo} a las ${s.hora||'—'} · ${s.obs}`})),...V.Dm.map(v=>({f:v.f,t:'Médico a domicilio',d:v.inf})),...V.AL.filter(a=>a.leg===L).map(a=>({f:a.f,t:'⚠ '+a.t,d:a.det,al:1}))].filter(e=>e.f).sort((a,b)=>b.f.localeCompare(a.f));
-  const nom=([...SMD().doc,...SMD().com,...SMD().sal,...SMD().dom].find(r=>r.leg===L)||{}).n||L;
-  return `<div class="rs-who">${fotoAv(L,nom,'rs-av',true)}<div><b>${esc(nom)}</b><small>Legajo ${esc(L)} · ${ev.filter(e=>!e.al).length} registro(s) en el servicio médico</small></div><span style="flex:1"></span>${smS.leg?'<button class="btn ghost sm" id="sm-px">Ver todos</button>':''}</div>`+
-    T(['Fecha','Qué','Detalle','Ese día en el reloj'],ev.map(e=>`<tr class="${e.al?'sm-al':''}"><td>${dmy(e.f)}</td><td><b>${esc(e.t)}</b></td><td>${esc(e.d)}</td><td>${smFichTxt(smFich(L,e.f))}</td></tr>`));
+  if(smS.tab==='inf'){
+    // por mes
+    const M={}; const m=r=>(r.f||'').slice(0,7), get=k=>M[k]||(M[k]={enf:0,doc:0,rep:0,dom:0,neg:0,sal:0});
+    V.Cm.filter(smEsEnf).forEach(c=>get(m(c)).enf++); V.D.forEach(d=>{ const x=get(m(d)); x.doc++; x.rep+=d.rep||0; }); V.Dm.forEach(v=>{ const x=get(m(v)); x.dom++; if(SM_NEG.test(v.inf)) x.neg++; }); V.Sl.forEach(s=>get(m(s)).sal++);
+    const meses=Object.keys(M).filter(Boolean).sort().reverse();
+    const pats={}; V.D.forEach(d=>{ if(d.pat) pats[d.pat]=(pats[d.pat]||0)+1; }); const patL=Object.entries(pats).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    const per={}; V.D.forEach(d=>{ const x=per[d.leg]||(per[d.leg]={n:d.n,rep:0,doc:0}); x.rep+=d.rep||0; x.doc++; });
+    const topP=Object.entries(per).sort((a,b)=>b[1].rep-a[1].rep).slice(0,10);
+    const negP={}; V.Dm.filter(v=>SM_NEG.test(v.inf)).forEach(v=>{ const x=negP[v.leg]||(negP[v.leg]={n:v.n,c:0}); x.c++; });
+    return `<h4 class="sm-h4">Mes a mes</h4>`+smT(['Mes','Ausencias por enfermedad','Certificados','Días de reposo','Visitas a domicilio','No lo encontraron','Salidas por consulta'],
+        meses.map(k=>{ const x=M[k]; return `<tr><td><b>${MESES_N[+k.slice(5)-1]} ${k.slice(0,4)}</b></td><td class="num">${x.enf}</td><td class="num">${x.doc}</td><td class="num">${x.rep}</td><td class="num">${x.dom}</td><td class="num ${x.neg?'sm-no':''}">${x.neg}${x.dom?` <small>(${Math.round(x.neg/x.dom*100)}%)</small>`:''}</td><td class="num">${x.sal}</td></tr>`; }))+
+      `<div class="sm-res"><div><h4 class="sm-h4">Patologías más frecuentes</h4>${smBar(patL,patL.length?patL[0][1]:1)}</div>
+        <div><h4 class="sm-h4">Más días de reposo</h4>${smT(['Persona','Certificados','Días'],topP.map(([l,x])=>`<tr><td>${smPerA(x.n,l)}</td><td class="num">${x.doc}</td><td class="num"><b>${x.rep}</b></td></tr>`))}</div></div>
+      <h4 class="sm-h4">Visitas a domicilio donde no lo encontraron, por persona</h4>${smT(['Persona','Veces'],Object.entries(negP).sort((a,b)=>b[1].c-a[1].c).map(([l,x])=>`<tr><td>${smPerA(x.n,l)}</td><td class="num"><b>${x.c}</b></td></tr>`))}`; }
+  if(smS.tab==='doc'){ const meds={}; V.D.forEach(d=>{ const k=d.med+(d.centro?' · '+d.centro:''); if(d.med) meds[k]=(meds[k]||0)+1; });
+    const top=Object.entries(meds).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>`<span>${esc(k)} <b>${v}</b></span>`).join('');
+    return `${top?`<div class="sm-res1"><h4 class="sm-h4">Médicos que más certifican</h4><div class="sm-chips">${top}</div></div>`:''}`+
+      smT(['Registro','Persona','Turno','Documento','Reposo','Del – al','Entrega','Incorporación','Patología','Médico','Fichadas en el reposo'],smOrd(V.D).map(d=>{ const R=smRango(d), dias=[]; if(R) for(let f=R.a; f<=R.b&&dias.length<60; f=addD(f,1)) dias.push(f);
+        const fx=dias.map(f=>smFich(d.leg,f)), trab=dias.filter((f,i)=>i>0&&fx[i]&&fx[i].vino), sd=fx.every(x=>!x||x.vino===null);
+        return `<tr><td>${dmy(d.f)}</td><td>${smPerA(d.n,d.leg)}</td><td>${esc(d.turno)}</td><td>${esc(d.tipo)}${d.ev?`<small>${esc(d.ev)}</small>`:''}</td><td class="num">${d.rep||'—'}</td><td>${R?`${dmy(R.a)} – ${dmy(R.b)}`:'—'}</td>
+          <td>${d.fent?dmy(d.fent):'—'}</td><td>${d.finc?dmy(d.finc):'—'}</td><td>${esc(d.pat)}</td><td>${esc(d.med)}${d.centro?`<small>${esc(d.centro)}</small>`:''}</td>
+          <td>${sd?'<span class="muted">sin dato</span>':trab.length?`<span class="sm-no">fichó ${trab.length} día(s)</span><small>${trab.map(dmy).join(', ')}</small>`:'<span class="sm-ok">no fichó</span>'}</td></tr>`; })); }
+  if(smS.tab==='com') return smT(['Fecha','Persona','Turno','Remitente','Modo','Motivo','Contenido','Ese día en el reloj','Certificado'],smOrd(V.Cm).map(c=>{ const x=c.f?smFich(c.leg,c.f):null, cub=c.f&&smCubre(c.leg,c.f);
+    return `<tr><td>${dmy(c.f)}</td><td>${smPerA(c.n,c.leg)}</td><td>${esc(c.turno)}</td><td>${esc(c.rem)}</td><td>${esc(c.modo)}</td><td>${esc(c.mot)}</td><td>${esc(c.cont)}</td><td>${smFichTxt(x)}</td><td>${cub?'sí':/ENFERM/i.test(c.cont)?'no':'—'}</td></tr>`; }));
+  if(smS.tab==='sal') return smT(['Fecha','Persona','Turno','Consulta','Observaciones','Hora de salida (SM)','Fichadas del día','Qué hizo'],smOrd(V.Sl).map(s=>{ const x=s.f?smFich(s.leg,s.f):null, h=smMin(s.hora);
+    let q='<span class="muted">sin dato</span>'; if(x&&x.marcas.length&&h!=null){ const sal=x.sal; q=sal==null?'no fichó salida':Math.abs(sal-h)<=40?`se retiró<small>fichó salida ${smHM(sal)}</small>`:sal>h?`volvió a trabajar<small>salida ${smHM(sal)} (${Math.round((sal-h)/6)/10} h después)</small>`:`<span class="muted">salida ${smHM(sal)} antes de la consulta</span>`; }
+    else if(x&&x.vino!==null) q=x.vino?'trabajó ese día':'no fichó ese día';
+    return `<tr><td>${dmy(s.f)}</td><td>${smPerA(s.n,s.leg)}</td><td>${esc(s.turno)}</td><td>${esc(s.tipo)}</td><td>${esc(s.obs)}</td><td class="mono">${esc(s.hora||'—')}</td><td>${smFichTxt(x)}</td><td>${q}</td></tr>`; }));
+  if(smS.tab==='dom') return smT(['Fecha','Persona','Informe','Resultado','Certificado vigente','Ese día en el reloj'],smOrd(V.Dm).map(v=>{ const neg=SM_NEG.test(v.inf), ok=/CUMPLE REPOSO|SE ENCUENTRA EN|PRESENTE|EN DOMICILIO/i.test(v.inf)&&!neg;
+    return `<tr><td>${dmy(v.f)}</td><td>${smPerA(v.n,v.leg)}</td><td>${esc(v.inf)}</td><td>${neg?'<span class="sm-no">no lo encontraron</span>':ok?'<span class="sm-ok">cumple reposo</span>':'<span class="muted">ver informe</span>'}</td><td>${smCubre(v.leg,v.f)?'sí':'no'}</td><td>${smFichTxt(smFich(v.leg,v.f))}</td></tr>`; }));
+  // por persona: lista con el período que ocupa cada uno
+  const P={}; const ag=(r,k)=>{ const p=P[r.leg]||(P[r.leg]={n:r.n,f:[],enf:0,doc:0,rep:0,dom:0,neg:0,sal:0}); if(r.f) p.f.push(r.f); if(k) k(p); };
+  V.Cm.forEach(c=>ag(c,p=>{ if(smEsEnf(c)) p.enf++; })); V.D.forEach(d=>ag(d,p=>{ p.doc++; p.rep+=d.rep||0; if(d.fdoc) p.f.push(d.fdoc); const R=smRango(d); if(R) p.f.push(R.b); }));
+  V.Dm.forEach(v=>ag(v,p=>{ p.dom++; if(SM_NEG.test(v.inf)) p.neg++; })); V.Sl.forEach(s=>ag(s,p=>p.sal++));
+  return `<p class="hint">Cada persona con el período que abarcan sus registros (primer y último día). Tocá una para ver todo lo que hay de ella.</p>`+
+    smT(['Persona','Período','Días','Ausencias por enfermedad','Certificados','Días de reposo','Visitas a domicilio','No lo encontraron','Salidas'],Object.entries(P).sort((a,b)=>b[1].rep-a[1].rep||b[1].enf-a[1].enf).map(([l,p])=>{ const f=p.f.sort(), a=f[0], b=f[f.length-1];
+      return `<tr><td>${smPerA(p.n,l)}</td><td>${a?smPerTxt({a,b}):'—'}</td><td class="num">${a?smDias(a,b):''}</td><td class="num">${p.enf||''}</td><td class="num">${p.doc||''}</td><td class="num">${p.rep||''}</td><td class="num">${p.dom||''}</td><td class="num ${p.neg?'sm-no':''}">${p.neg||''}</td><td class="num">${p.sal||''}</td></tr>`; }));
+}
+// todo lo que hay de una persona
+function smPersona(L,V){
+  const S=SMD(), nom=([...S.doc,...S.com,...S.sal,...S.dom].find(r=>r.leg===L)||{}).n||L;
+  const fs=[...V.D.map(d=>d.fdoc||d.f),...V.D.map(d=>{ const R=smRango(d); return R&&R.b; }),...V.Cm.map(c=>c.f),...V.Sl.map(s=>s.f),...V.Dm.map(v=>v.f)].filter(Boolean).sort(), P=fs.length?{a:fs[0],b:fs[fs.length-1]}:null;
+  const T=smTot(V), er=smEnfReloj(L,P);
+  const ev=[...V.D.map(d=>{ const R=smRango(d); return {f:d.fdoc||d.f,t:'Certificado',d:`${d.tipo}${d.rep?` · ${d.rep} día(s) de reposo (${R?dmy(R.a)+' al '+dmy(R.b):''})`:''}${d.pat?' · '+d.pat:''}${d.med?' · '+d.med:''}${d.centro?' ('+d.centro+')':''}`}; }),
+    ...V.Cm.map(c=>({f:c.f,t:smEsEnf(c)?'Ausencia por enfermedad':'Comunicación',d:`${c.mot} · ${c.cont} (avisó por ${c.modo||'—'}${c.rem&&!/MISMO/i.test(c.rem)?', '+c.rem:''})`})),
+    ...V.Sl.map(s=>({f:s.f,t:'Salida por consulta',d:`${s.tipo} a las ${s.hora||'—'} · ${s.obs}`})),
+    ...V.Dm.map(v=>({f:v.f,t:SM_NEG.test(v.inf)?'Médico a domicilio: no lo encontraron':'Médico a domicilio',d:v.inf,neg:SM_NEG.test(v.inf)}))].filter(e=>e.f).sort((a,b)=>b.f.localeCompare(a.f));
+  return `<div class="card" style="margin-top:12px"><div class="card-b">
+    <div class="rs-who">${fotoAv(L,nom,'rs-av',true)}<div><b>${esc(nom)}</b><small>Legajo ${esc(L)}${P?` · período: ${smPerTxt(P)} (${smDias(P.a,P.b)} días)`:''}${smS.mes?` · ${MESES_N[+smS.mes.slice(5)-1]} ${smS.mes.slice(0,4)}`:''}</small></div></div>
+    <div class="rs-kpis sm-kpis">
+      <div><b>${T.enf}</b><span>ausencias avisadas por enfermedad</span></div>
+      <div><b>${T.doc}</b><span>certificados</span></div>
+      <div><b>${T.rep}</b><span>días de reposo indicados</span></div>
+      <div><b>${er==null?'—':er}</b><span>días de enfermedad según el reloj</span></div>
+      <div class="${T.neg?'bad':''}"><b>${T.dom}</b><span>visitas a domicilio · ${T.neg} sin encontrarlo</span></div>
+      <div><b>${T.sal}</b><span>salidas por consulta</span></div></div>
+    <h4 class="sm-h4">Historial</h4>
+    ${smT(['Fecha','Qué','Detalle','Ese día en el reloj'],ev.map(e=>`<tr class="${e.neg?'sm-al':''}"><td>${dmy(e.f)}</td><td><b>${esc(e.t)}</b></td><td>${esc(e.d)}</td><td>${smFichTxt(smFich(L,e.f))}</td></tr>`))}
+  </div></div>`;
 }
 function smWire(){
   const on=(id,ev,fn)=>{ const x=document.getElementById(id); if(x) x[ev]=fn; };
   on('sm-file','onchange',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) smImportar(f); });
   document.querySelectorAll('[data-smt]').forEach(b=>b.onclick=()=>{ smS.tab=b.dataset.smt; renderSmed(); });
   on('sm-mes','onchange',e=>{ smS.mes=e.target.value; renderSmed(); });
-  on('sm-q','oninput',e=>{ const v=e.target.value, m=v.match(/·\s*(\d+)\s*$/); clearTimeout(smWire.t);
-    smWire.t=setTimeout(()=>{ smS.leg=m?m[1]:''; smS.q=m?'':v; if(m&&smS.tab!=='alertas') smS.tab='per'; renderSmed(); const q=$('#sm-q'); if(q){ q.value=v; q.focus(); } },m?0:250); });
-  on('sm-px','onclick',()=>{ smS.leg=''; smS.q=''; renderSmed(); });
+  on('sm-q','oninput',e=>{ const v=e.target.value, m=v.match(/·\s*(\d+)\s*$/), d=v.trim();
+    if(m||/^\d{4,}$/.test(d)){ const l=m?m[1]:d.replace(/^0+/,''); if(SMD()&&[...SMD().doc,...SMD().com,...SMD().sal,...SMD().dom].some(r=>r.leg===l)){ smS.leg=l; renderSmed(); } }
+    else if(!d&&smS.leg){ smS.leg=''; renderSmed(); } });
+  on('sm-px','onclick',()=>{ smS.leg=''; renderSmed(); });
   on('sm-xls','onclick',()=>smExcel());
-  document.querySelectorAll('[data-smper]').forEach(a=>a.onclick=e=>{ e.preventDefault(); smS.leg=a.dataset.smper; smS.q=''; smS.tab='per'; renderSmed(); });
+  document.querySelectorAll('[data-smper]').forEach(a=>a.onclick=e=>{ e.preventDefault(); smS.leg=a.dataset.smper; renderSmed(); window.scrollTo({top:0,behavior:'smooth'}); });
 }
 function smExcel(){
-  const S=SMD(); if(!S) return; const tab=smS.tab, x2=x=>!x||x.vino===null?'sin dato':x.vino?`fichó ${smHM(x.ent)}${x.sal!=null?' – '+smHM(x.sal):''}`:'no fichó'+(x.mot.length?' ('+x.mot.join(', ')+')':'');
+  const S=SMD(); if(!S) return; const tab=smS.leg?'per':smS.tab, x2=x=>!x||x.vino===null?'sin dato':x.vino?`fichó ${smHM(x.ent)}${x.sal!=null?' – '+smHM(x.sal):''}`:'no fichó'+(x.mot.length?' ('+x.mot.join(', ')+')':'');
   let H=[], R=[];
-  if(tab==='alertas'||tab==='per'){ H=['Prioridad','Fecha','Legajo','Apellido y nombre','Qué pasó','Detalle']; R=smFiltro(smAlertas()).filter(a=>!smS.leg||a.leg===smS.leg).map(a=>[{alta:'Revisar ya',media:'Revisar',baja:'Para tener en cuenta'}[a.g],dmy(a.f),+a.leg,a.n,a.t,a.det]); }
-  if(tab==='doc'){ H=['Registro','Legajo','Apellido y nombre','Turno','Documento','Reposo','Desde','Hasta','Entrega','Alta','Incorporación','Patología','Centro','Médico','Matrícula','Fichó en el reposo','Reincorporación']; R=smFiltro(S.doc).map(d=>{ const Rg=smRango(d), dias=[]; if(Rg) for(let f=Rg.a; f<=Rg.b&&dias.length<60; f=addD(f,1)) dias.push(f);
-    const tr=dias.slice(1).filter(f=>{ const x=smFich(d.leg,f); return x&&x.vino; }); return [dmy(d.f),+d.leg,d.n,d.turno,d.tipo,d.rep,Rg?dmy(Rg.a):'',Rg?dmy(Rg.b):'',dmy(d.fent),dmy(d.falta),dmy(d.finc),d.pat,d.centro,d.med,d.mat,tr.map(dmy).join(', '),d.finc&&d.finc<=hoy()?x2(smFich(d.leg,d.finc)):'']; }); }
+  if(tab==='inf'){ const M={}; const g=k=>M[k]||(M[k]={enf:0,doc:0,rep:0,dom:0,neg:0,sal:0});
+    smFiltro(S.com).filter(smEsEnf).forEach(c=>g((c.f||'').slice(0,7)).enf++); smFiltro(S.doc).forEach(d=>{ const x=g((d.f||'').slice(0,7)); x.doc++; x.rep+=d.rep||0; });
+    smFiltro(S.dom).forEach(v=>{ const x=g((v.f||'').slice(0,7)); x.dom++; if(SM_NEG.test(v.inf)) x.neg++; }); smFiltro(S.sal).forEach(s=>g((s.f||'').slice(0,7)).sal++);
+    H=['Mes','Ausencias por enfermedad','Certificados','Días de reposo','Visitas a domicilio','No lo encontraron','Salidas por consulta']; R=Object.keys(M).filter(Boolean).sort().map(k=>[`${MESES_N[+k.slice(5)-1]} ${k.slice(0,4)}`,M[k].enf,M[k].doc,M[k].rep,M[k].dom,M[k].neg,M[k].sal]); }
+  if(tab==='per'){ H=['Fecha','Legajo','Apellido y nombre','Qué','Detalle','Reloj ese día'];
+    const L=[...smFiltro(S.doc).map(d=>[d.fdoc||d.f,d,'Certificado',`${d.tipo} · ${d.rep} día(s) · ${d.pat} · ${d.med}`]),...smFiltro(S.com).map(c=>[c.f,c,smEsEnf(c)?'Ausencia por enfermedad':'Comunicación',`${c.mot} · ${c.cont} (${c.modo})`]),
+      ...smFiltro(S.sal).map(s=>[s.f,s,'Salida por consulta',`${s.tipo} ${s.hora} · ${s.obs}`]),...smFiltro(S.dom).map(v=>[v.f,v,SM_NEG.test(v.inf)?'Médico a domicilio: no lo encontraron':'Médico a domicilio',v.inf])].filter(x=>x[0]).sort((a,b)=>b[0].localeCompare(a[0]));
+    R=L.map(([f,r,t,d])=>[dmy(f),+r.leg,r.n,t,d,x2(smFich(r.leg,f))]); }
+  if(tab==='doc'){ H=['Registro','Legajo','Apellido y nombre','Turno','Documento','Reposo','Desde','Hasta','Entrega','Alta','Incorporación','Patología','Centro','Médico','Matrícula','Fichó en el reposo']; R=smFiltro(S.doc).map(d=>{ const Rg=smRango(d), dias=[]; if(Rg) for(let f=Rg.a; f<=Rg.b&&dias.length<60; f=addD(f,1)) dias.push(f);
+    const tr=dias.slice(1).filter(f=>{ const x=smFich(d.leg,f); return x&&x.vino; }); return [dmy(d.f),+d.leg,d.n,d.turno,d.tipo,d.rep,Rg?dmy(Rg.a):'',Rg?dmy(Rg.b):'',dmy(d.fent),dmy(d.falta),dmy(d.finc),d.pat,d.centro,d.med,d.mat,tr.map(dmy).join(', ')]; }); }
   if(tab==='com'){ H=['Fecha','Legajo','Apellido y nombre','Turno','Remitente','Modo','Motivo','Contenido','Reloj ese día','Certificado']; R=smFiltro(S.com).map(c=>[dmy(c.f),+c.leg,c.n,c.turno,c.rem,c.modo,c.mot,c.cont,x2(c.f&&smFich(c.leg,c.f)),c.f&&smCubre(c.leg,c.f)?'sí':'no']); }
   if(tab==='sal'){ H=['Fecha','Legajo','Apellido y nombre','Turno','Consulta','Observaciones','Hora (SM)','Reloj ese día']; R=smFiltro(S.sal).map(s=>[dmy(s.f),+s.leg,s.n,s.turno,s.tipo,s.obs,s.hora,x2(s.f&&smFich(s.leg,s.f))]); }
-  if(tab==='dom'){ H=['Fecha','Legajo','Apellido y nombre','Informe','Certificado vigente','Reloj ese día']; R=smFiltro(S.dom).map(v=>[dmy(v.f),+v.leg,v.n,v.inf,smCubre(v.leg,v.f)?'sí':'no',x2(smFich(v.leg,v.f))]); }
+  if(tab==='dom'){ H=['Fecha','Legajo','Apellido y nombre','Informe','Resultado','Certificado vigente','Reloj ese día']; R=smFiltro(S.dom).map(v=>[dmy(v.f),+v.leg,v.n,v.inf,SM_NEG.test(v.inf)?'No lo encontraron':'',smCubre(v.leg,v.f)?'sí':'no',x2(smFich(v.leg,v.f))]); }
   const ws=XLSX.utils.aoa_to_sheet([H].concat(R)); ws['!cols']=H.map(h=>({wch:Math.max(10,Math.min(40,h.length+4))}));
-  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,(SM_TABS.find(t=>t[0]===tab)||[0,'Datos'])[1].slice(0,30)); XLSX.writeFile(wb,`servicio_medico_${tab}_${hoy()}.xlsx`); App.toast('Excel descargado');
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,(SM_TABS.find(t=>t[0]===tab)||[0,'Datos'])[1].slice(0,30)); XLSX.writeFile(wb,`servicio_medico_${smS.leg?'legajo_'+smS.leg:tab}_${hoy()}.xlsx`); App.toast('Excel descargado');
 }
 const _ovSm=App.onView; App.onView=(id,f)=>{ _ovSm(id,f); if(id==='v-smed') renderSmed(); };

@@ -496,3 +496,7 @@ html.gris .sm-ok{color:#15803d} html.gris .sm-no{color:#b91c1c}
 .sm-t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);position:sticky;top:0;background:var(--solid,#101826);z-index:1} .sm-t td.num{text-align:center}
 .sm-chips{display:flex;flex-wrap:wrap;gap:6px} .sm-chips span{border:1px solid var(--stroke2);border-radius:999px;padding:3px 10px;font-size:12px}
 html.gris .sm-t th{background:#fff}
+.sm-h4{margin:18px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)} .sm-h4:first-child{margin-top:0}
+.sm-res1{margin-bottom:12px}
+.sm-bars>div{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr 40px;gap:8px;align-items:center;padding:5px 0;font-size:13px}
+.sm-bars i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,#22d3ee,#8b5cf6);width:var(--w)} .sm-bars b{text-align:right;font-family:var(--mono,monospace)}
