@@ -481,3 +481,18 @@ html.xmas .xmas-hat{display:block}
 .card:has(.msel.open),.filters:has(.msel.open){position:relative;z-index:60}
 .msel-p{background:var(--solid2,#0f172a);background-color:#0e1626;z-index:61}
 html.gris .msel-p{background-color:#fff}
+/* ---------- Servicio médico (reporte SM × fichadas) ---------- */
+.sm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
+.sm-tabs{margin-top:14px}
+.sm-t td small{display:block;font-size:11.5px;color:var(--text2)} .sm-t td a{font-weight:700;color:var(--text)} .sm-t td a:hover{color:var(--acc)}
+.sm-ok{color:#4ade80;font-weight:600} .sm-no{color:#f87171;font-weight:600}
+.sm-g{font-style:normal;font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.sm-g.alta{background:rgba(248,113,113,.18);color:#fca5a5} .sm-g.media{background:rgba(251,191,36,.16);color:#fde68a} .sm-g.baja{background:rgba(148,163,184,.16);color:var(--text2)}
+.sm-res{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:14px} .sm-res h4{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2)}
+.sm-t tr.sm-al td{background:rgba(248,113,113,.06)}
+html.gris .sm-ok{color:#15803d} html.gris .sm-no{color:#b91c1c}
+@media(max-width:1100px){ .sm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} .sm-res{grid-template-columns:1fr} }
+.sm-t{width:100%;border-collapse:collapse;font-size:13px} .sm-t th,.sm-t td{padding:8px 10px;border-bottom:1px solid var(--stroke2);text-align:left;vertical-align:top}
+.sm-t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);position:sticky;top:0;background:var(--solid,#101826);z-index:1} .sm-t td.num{text-align:center}
+.sm-chips{display:flex;flex-wrap:wrap;gap:6px} .sm-chips span{border:1px solid var(--stroke2);border-radius:999px;padding:3px 10px;font-size:12px}
+html.gris .sm-t th{background:#fff}

@@ -97,6 +97,10 @@ MIGRACIONES = [
         ("cbertetti", {"indicadores": "ver"}),
         ("joliva", {"indicadores": "ver"}),
     ]),
+    ("2026-12-18-servicio-medico", [
+        # sección Servicio médico: el servicio médico sube su reporte
+        ("smedico", {"medico": "editar"}),
+    ]),
 ]
 
 
