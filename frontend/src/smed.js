@@ -68,7 +68,9 @@ function smFich(leg,f){ const r=(DB.records||{})[leg+'|'+f], fr=DB.francos&&DB.f
   return {vino,prog,marcas,ent:marcas[0]!=null?marcas[0]:(r&&r.entrada!=null?r.entrada:null),sal:marcas.length>1?marcas[marcas.length-1]:null,mot,nov:k&&k!=='T'?(fr.o&&fr.o[f])||k:'',jor:r&&r.jornada||''}; }
 const smFichTxt=x=>!x||(x.vino===null&&!x.mot.length)?'<span class="muted">sin dato</span>':x.vino===null?`<span class="muted">sin fichadas</span><small>${esc(x.mot.join(', '))}</small>`:x.vino?`<span class="sm-ok">fichó${x.ent!=null?' '+smHM(x.ent):''}${x.sal!=null?' – '+smHM(x.sal):''}</span>`:`<span class="sm-no">no fichó</span>${x.mot.length?`<small>${esc(x.mot.join(', '))}</small>`:x.nov?`<small>${esc(x.nov)}</small>`:''}`;
 const smEnf=m=>m.some(x=>/ENFERM|ART/i.test(x));
-const smRango=d=>{ const a=d.fdoc||d.f; if(!a) return null; const b=d.rep>0?addD(a,d.rep-1):(d.falta?addD(d.falta,-1):a); return b<a?{a,b:a}:{a,b}; };
+// fecha del documento mal cargada (ej. 1996 en vez de 2026): si está a más de 120 días del registro, se usa la del registro
+const smFdoc=d=>d.fdoc&&(!d.f||Math.abs(smDias(d.fdoc,d.f))<=120)?d.fdoc:d.f;
+const smRango=d=>{ const a=smFdoc(d); if(!a) return null; const b=d.rep>0?addD(a,d.rep-1):(d.falta?addD(d.falta,-1):a); return b<a?{a,b:a}:{a,b}; };
 const smPlazo=d=>{ const R=smRango(d); return d.finc||(R?addD(R.b,1):''); };
 function smDocsDe(leg){ return (SMD().doc||[]).filter(d=>d.leg===leg); }
 const smCubre=(leg,f)=>smDocsDe(leg).some(d=>{ const R=smRango(d); return R&&f>=R.a&&f<=R.b; });
@@ -151,7 +153,7 @@ function smTab(S,V){
     return `<tr><td>${dmy(v.f)}</td><td>${smPerA(v.n,v.leg)}</td><td>${esc(v.inf)}</td><td>${neg?'<span class="sm-no">no lo encontraron</span>':ok?'<span class="sm-ok">cumple reposo</span>':'<span class="muted">ver informe</span>'}</td><td>${smCubre(v.leg,v.f)?'sí':'no'}</td><td>${smFichTxt(smFich(v.leg,v.f))}</td></tr>`; }));
   // por persona: lista con el período que ocupa cada uno
   const P={}; const ag=(r,k)=>{ const p=P[r.leg]||(P[r.leg]={n:r.n,f:[],enf:0,doc:0,rep:0,dom:0,neg:0,sal:0}); if(r.f) p.f.push(r.f); if(k) k(p); };
-  V.Cm.forEach(c=>ag(c,p=>{ if(smEsEnf(c)) p.enf++; })); V.D.forEach(d=>ag(d,p=>{ p.doc++; p.rep+=d.rep||0; if(d.fdoc) p.f.push(d.fdoc); const R=smRango(d); if(R) p.f.push(R.b); }));
+  V.Cm.forEach(c=>ag(c,p=>{ if(smEsEnf(c)) p.enf++; })); V.D.forEach(d=>ag(d,p=>{ p.doc++; p.rep+=d.rep||0; const R=smRango(d); if(R){ p.f.push(R.a); p.f.push(R.b); } }));
   V.Dm.forEach(v=>ag(v,p=>{ p.dom++; if(SM_NEG.test(v.inf)) p.neg++; })); V.Sl.forEach(s=>ag(s,p=>p.sal++));
   return `<p class="hint">Cada persona con el período que abarcan sus registros (primer y último día). Tocá una para ver todo lo que hay de ella.</p>`+
     smT(['Persona','Período','Días','Ausencias por enfermedad','Certificados','Días de reposo','Visitas a domicilio','No lo encontraron','Salidas'],Object.entries(P).sort((a,b)=>b[1].rep-a[1].rep||b[1].enf-a[1].enf).map(([l,p])=>{ const f=p.f.sort(), a=f[0], b=f[f.length-1];
@@ -160,9 +162,9 @@ function smTab(S,V){
 // todo lo que hay de una persona
 function smPersona(L,V){
   const S=SMD(), nom=([...S.doc,...S.com,...S.sal,...S.dom].find(r=>r.leg===L)||{}).n||L;
-  const fs=[...V.D.map(d=>d.fdoc||d.f),...V.D.map(d=>{ const R=smRango(d); return R&&R.b; }),...V.Cm.map(c=>c.f),...V.Sl.map(s=>s.f),...V.Dm.map(v=>v.f)].filter(Boolean).sort(), P=fs.length?{a:fs[0],b:fs[fs.length-1]}:null;
+  const fs=[...V.D.map(d=>smFdoc(d)),...V.D.map(d=>{ const R=smRango(d); return R&&R.b; }),...V.Cm.map(c=>c.f),...V.Sl.map(s=>s.f),...V.Dm.map(v=>v.f)].filter(Boolean).sort(), P=fs.length?{a:fs[0],b:fs[fs.length-1]}:null;
   const T=smTot(V), er=smEnfReloj(L,P);
-  const ev=[...V.D.map(d=>{ const R=smRango(d); return {f:d.fdoc||d.f,t:'Certificado',d:`${d.tipo}${d.rep?` · ${d.rep} día(s) de reposo (${R?dmy(R.a)+' al '+dmy(R.b):''})`:''}${d.pat?' · '+d.pat:''}${d.med?' · '+d.med:''}${d.centro?' ('+d.centro+')':''}`}; }),
+  const ev=[...V.D.map(d=>{ const R=smRango(d); return {f:smFdoc(d),t:'Certificado',d:`${d.tipo}${d.rep?` · ${d.rep} día(s) de reposo (${R?dmy(R.a)+' al '+dmy(R.b):''})`:''}${d.pat?' · '+d.pat:''}${d.med?' · '+d.med:''}${d.centro?' ('+d.centro+')':''}`}; }),
     ...V.Cm.map(c=>({f:c.f,t:smEsEnf(c)?'Ausencia por enfermedad':'Comunicación',d:`${c.mot} · ${c.cont} (avisó por ${c.modo||'—'}${c.rem&&!/MISMO/i.test(c.rem)?', '+c.rem:''})`})),
     ...V.Sl.map(s=>({f:s.f,t:'Salida por consulta',d:`${s.tipo} a las ${s.hora||'—'} · ${s.obs}`})),
     ...V.Dm.map(v=>({f:v.f,t:SM_NEG.test(v.inf)?'Médico a domicilio: no lo encontraron':'Médico a domicilio',d:v.inf,neg:SM_NEG.test(v.inf)}))].filter(e=>e.f).sort((a,b)=>b.f.localeCompare(a.f));
@@ -199,7 +201,7 @@ function smExcel(){
     smFiltro(S.dom).forEach(v=>{ const x=g((v.f||'').slice(0,7)); x.dom++; if(SM_NEG.test(v.inf)) x.neg++; }); smFiltro(S.sal).forEach(s=>g((s.f||'').slice(0,7)).sal++);
     H=['Mes','Ausencias por enfermedad','Certificados','Días de reposo','Visitas a domicilio','No lo encontraron','Salidas por consulta']; R=Object.keys(M).filter(Boolean).sort().map(k=>[`${MESES_N[+k.slice(5)-1]} ${k.slice(0,4)}`,M[k].enf,M[k].doc,M[k].rep,M[k].dom,M[k].neg,M[k].sal]); }
   if(tab==='per'){ H=['Fecha','Legajo','Apellido y nombre','Qué','Detalle','Reloj ese día'];
-    const L=[...smFiltro(S.doc).map(d=>[d.fdoc||d.f,d,'Certificado',`${d.tipo} · ${d.rep} día(s) · ${d.pat} · ${d.med}`]),...smFiltro(S.com).map(c=>[c.f,c,smEsEnf(c)?'Ausencia por enfermedad':'Comunicación',`${c.mot} · ${c.cont} (${c.modo})`]),
+    const L=[...smFiltro(S.doc).map(d=>[smFdoc(d),d,'Certificado',`${d.tipo} · ${d.rep} día(s) · ${d.pat} · ${d.med}`]),...smFiltro(S.com).map(c=>[c.f,c,smEsEnf(c)?'Ausencia por enfermedad':'Comunicación',`${c.mot} · ${c.cont} (${c.modo})`]),
       ...smFiltro(S.sal).map(s=>[s.f,s,'Salida por consulta',`${s.tipo} ${s.hora} · ${s.obs}`]),...smFiltro(S.dom).map(v=>[v.f,v,SM_NEG.test(v.inf)?'Médico a domicilio: no lo encontraron':'Médico a domicilio',v.inf])].filter(x=>x[0]).sort((a,b)=>b[0].localeCompare(a[0]));
     R=L.map(([f,r,t,d])=>[dmy(f),+r.leg,r.n,t,d,x2(smFich(r.leg,f))]); }
   if(tab==='doc'){ H=['Registro','Legajo','Apellido y nombre','Turno','Documento','Reposo','Desde','Hasta','Entrega','Alta','Incorporación','Patología','Centro','Médico','Matrícula','Fichó en el reposo']; R=smFiltro(S.doc).map(d=>{ const Rg=smRango(d), dias=[]; if(Rg) for(let f=Rg.a; f<=Rg.b&&dias.length<60; f=addD(f,1)) dias.push(f);

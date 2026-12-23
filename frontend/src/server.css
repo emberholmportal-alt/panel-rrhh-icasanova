@@ -500,3 +500,4 @@ html.gris .sm-t th{background:#fff}
 .sm-res1{margin-bottom:12px}
 .sm-bars>div{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr 40px;gap:8px;align-items:center;padding:5px 0;font-size:13px}
 .sm-bars i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,#22d3ee,#8b5cf6);width:var(--w)} .sm-bars b{text-align:right;font-family:var(--mono,monospace)}
+.cu-ctl{display:inline-block;margin-top:4px;font-size:12.5px} .cu-ctl summary{cursor:pointer;color:var(--acc)} .cu-ctl[open]{display:block;max-height:160px;overflow:auto;padding:6px 0;color:var(--text2)}

@@ -131,6 +131,7 @@ def startup():
             if ed is None:
                 ed = Doc(key="eventuales", data={}, version=0)
                 db.add(ed)
+                db.flush()   # sin autoflush: que la próxima migración lo encuentre
             data = dict(ed.data or {})
             af = dict(data.get("aptoFrio") or {})
             for leg, nom in legs_af.items():
@@ -148,6 +149,7 @@ def startup():
             if ed is None:
                 ed = Doc(key="eventuales", data={}, version=0)
                 db.add(ed)
+                db.flush()   # sin autoflush: que la próxima migración lo encuentre
             data = dict(ed.data or {})
             en_planilla = {str(r.get("legajo")) for r in ((data.get("ant") or {}).get("rows") or [])}
             add = dict(data.get("antAdd") or {})
@@ -227,6 +229,7 @@ def startup():
             if nd is None:
                 nd = Doc(key="nomina", data={}, version=0)
                 db.add(nd)
+                db.flush()   # sin autoflush: que la próxima migración lo encuentre
             data = dict(nd.data or {})
             nom = dict(data.get("nomina") or {"emps": {}, "files": []})
             ex = dict(nom.get("extra") or {})

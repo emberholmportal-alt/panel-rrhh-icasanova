@@ -115,7 +115,15 @@ function cuEmps(conExt){
   const yaN=new Set(L.map(e=>sinTilde(e.nombre)));
   return L.concat(Object.values((DB.cumple&&DB.cumple.ext)||{}).flatMap(x=>x.emps||[]).filter(e=>!yaN.has(sinTilde(e.nombre))));
 }
-function cuEmpsCD(){
+// personal activo según la Nómina: en vivo si quien mira puede verla; si no, la última foto guardada por alguien que sí
+function cuActivos(){ let L=[]; try{ L=nmRows().map(r=>r.leg).filter(Boolean); }catch(e){}
+  if(L.length>=50) return {set:new Set(L),vivo:true};
+  const C=DB.cumple; return C&&C.act&&C.act.length?{set:new Set(C.act),vivo:false}:null; }
+function cuSyncAct(){ const A=cuActivos(), C=DB.cumple; if(!A||!A.vivo||!C||!canEditMod('cumpleanos')) return;
+  const L=[...A.set].sort(), k=L.join(','); if((C.act||[]).join(',')===k) return; C.act=L; C.actAt=new Date().toISOString(); persist(); }
+// solo cumpleaños de gente activa (los que no tienen legajo, como el personal de Carrefour, quedan)
+function cuEmpsCD(){ const L=cuEmpsCD0(), A=cuActivos(); return A?L.filter(e=>!e.leg||A.set.has(e.leg)):L; }
+function cuEmpsCD0(){
   const C=DB.cumple; if(!C) return [];
   if(!C.evs) return C.emps||[];
   // con la planilla de Eventuales: salen los dados de baja y se suman los nuevos que tienen fecha de nacimiento
@@ -175,11 +183,18 @@ const MESES_N=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto'
 function renderCumple(){
   if(!$('#v-cumple')) return;
   if(!cuState.mes) cuState.mes=+hoy().slice(5,7);
+  cuSyncAct();
   const C=DB.cumple, R=cuRows(cuState.mes), h=hoy(), ed=canEditMod('cumpleanos');
+  // control contra la nómina activa: quiénes de la planilla ya no están y quiénes activos no tienen fecha de nacimiento
+  let ctl=''; { const A=cuActivos(); if(C&&A){ const todos=cuEmpsCD0(), fuera=todos.filter(e=>e.leg&&!A.set.has(e.leg)), con=new Set(todos.map(e=>e.leg).filter(Boolean));
+      let sinF=[]; try{ sinF=nmRows().filter(r=>!con.has(r.leg)).map(r=>`${r.nombre} (${r.leg})`); }catch(e){}
+      ctl=`<br>Solo se muestra el personal <b>activo</b> de la Nómina${A.vivo?'':` (según la Nómina al ${fmtAt(C.actAt)})`}.`+
+        (fuera.length?` <details class="cu-ctl"><summary>${fuera.length} de la planilla ya no están activos y no se muestran</summary>${fuera.map(e=>esc(`${e.nombre} (${e.leg})`)).join(' · ')}</details>`:'')+
+        (sinF.length?` <details class="cu-ctl"><summary>${sinF.length} activos sin fecha de nacimiento cargada</summary>${sinF.map(esc).join(' · ')}</details>`:''); } }
   $('#cu-mes').innerHTML=MESES_N.map((m,i)=>`<option value="${i+1}"${i+1===cuState.mes?' selected':''}>${m}</option>`).join('');
   const EX=Object.entries((C&&C.ext)||{});
-  $('#cu-st').innerHTML=(C?`<b>${cuEmps().length} personas</b> · ${esc(C.file||'')}${C.at?' · '+fmtAt(C.at):''}${C.evs?`<br>Sincronizado con la planilla de Eventuales (${fmtAt(C.evsAt)}): se quitan las bajas y se suman los eventuales nuevos con fecha de nacimiento`:''}`:'Sin cargar')+
-    EX.map(([E,x])=>`<br>+ <b>${esc(E)}</b>: ${(x.emps||[]).length} personas · ${esc(x.file||'')} · ${fmtAt(x.at)} (solo en el detalle del mes y en los carteles)${ed?` <button class="btn ghost sm" data-cuext="${esc(E)}">Quitar</button>`:''}`).join('');
+  $('#cu-st').innerHTML=(C?`<b>${cuEmps().length} personas activas</b> · ${esc(C.file||'')}${C.at?' · '+fmtAt(C.at):''}${C.evs?`<br>Sincronizado con la planilla de Eventuales (${fmtAt(C.evsAt)}): se quitan las bajas y se suman los eventuales nuevos con fecha de nacimiento`:''}`:'Sin cargar')+
+    ctl+EX.map(([E,x])=>`<br>+ <b>${esc(E)}</b>: ${(x.emps||[]).length} personas · ${esc(x.file||'')} · ${fmtAt(x.at)} (solo en el detalle del mes y en los carteles)${ed?` <button class="btn ghost sm" data-cuext="${esc(E)}">Quitar</button>`:''}`).join('');
   { const b=$('#cu-doc'); if(b) b.style.display=cuCartelOk()?'':'none'; }
   $('#cu-load').style.display=ed?'':'none';
   const hoyN=R.filter(r=>r.fecha===h), sem=R.filter(r=>r.fecha>=h&&r.fecha<=addD(h,7));
